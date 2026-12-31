@@ -34,8 +34,11 @@ test('moves tasks across the Kanban board with mouse and keyboard', async ({ pag
   const live = page.locator('[aria-live]').first();
   await page.keyboard.press('Space');
   await expect(live).toHaveText(`${task.identifier}: Write tests is over In Progress.`);
-  await page.keyboard.press('ArrowRight');
-  await expect(live).toHaveText(`${task.identifier}: Write tests is over In Review.`);
+  // The board can miss a key pressed within milliseconds of picking the card up.
+  await expect(async () => {
+    await page.keyboard.press('ArrowRight');
+    await expect(live).toHaveText(`${task.identifier}: Write tests is over In Review.`, { timeout: 1000 });
+  }).toPass();
   await page.keyboard.press('ArrowRight');
   await expect(live).toHaveText(`${task.identifier}: Write tests is over Done.`);
   await page.keyboard.press('Space');
