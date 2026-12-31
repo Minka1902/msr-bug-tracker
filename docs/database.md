@@ -246,6 +246,8 @@ Task deadlines are not stored here. They are read from `tasks.due_date` and belo
 | `shopping_items`   | `list_id`, `name` (1–120), `quantity` (≤ 40), `is_checked`, `checked_by`, `checked_at`, `added_by`, `position`, `url` (≤ 2000, migration 030)                                                                                                                                                                         | Read sorted by `(is_checked, position)`. New items go to the top of the unchecked ones. `url` is an optional product link (http/https); a longer one loses its query string |
 | `household_places` | `project_id`, `name` (1–120, the only required field), `category` (medical, school, shops, food, services, government, family, friends, emergency, other), `contact_name`, `phone`, `phone_alt`, `email`, `website`, `address`, `city`, `postal_code`, `opening_hours`, `notes` (≤ 4000), `is_favorite`, `created_by` | Migration 028. Read sorted by `(is_favorite DESC, lower(name))`. Only household projects have places                                                                        |
 
+Triggers on `shopping_lists` and `shopping_items` (migration 032) send `NOTIFY shopping_changes` with the project id after every change, for the live lists.
+
 ### Connector — migration 011
 
 | Table           | Key columns                                                                                                                              | Notes                                                                                                                                                                                     |

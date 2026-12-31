@@ -8,6 +8,7 @@ import {
 import { notFound } from '../../lib/httpError';
 import { assertValidPosition } from '../../lib/position';
 import { assertCanWrite, projectOf } from '../projects/access';
+import { streamChanges } from './live';
 import {
   addItems,
   clearChecked,
@@ -36,6 +37,10 @@ export const createShoppingRouter = () => {
 
   router.get('/', async (req, res) => {
     res.json({ lists: await listLists(projectOf(req).id) });
+  });
+
+  router.get('/live', async (req, res) => {
+    await streamChanges(res, projectOf(req).id);
   });
 
   router.post('/', async (req, res) => {

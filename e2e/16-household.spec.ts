@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { apiGet, apiPost, createProject, createTask, isoDay, signUp } from './helpers';
 
 test('a child can only finish their own chores, and everyone can use the shopping list', async ({
@@ -90,4 +90,52 @@ test('a household never mentions bugs', async ({ page }) => {
   await page.getByRole('button', { name: 'Filter' }).click();
   await expect(page.getByText('Priority', { exact: true }).last()).toBeVisible();
   await expect(page.getByText('Severity')).toHaveCount(0);
+});
+
+test('shopping changes show up live for everyone, without undoing a tick in progress', async ({
+  page,
+  browser,
+}) => {
+  await signUp(page, 'Lia Live');
+  const home = await createProject(page, 'Live Home', undefined, 'household');
+  const other = await (await browser.newContext()).newPage();
+  const partner = await signUp(other, 'Leo Live', 'partner');
+  const roleId = home.roles.find((role) => role.systemKey === 'member')!.id;
+  await apiPost(page, `/projects/${home.key}/members`, { email: partner.email, roleId });
+  await page.goto(`/p/${home.key}/shopping`);
+  await other.goto(`/p/${home.key}/shopping`);
+  const add = async (from: Page, name: string) => {
+    await from.getByLabel('Item').fill(name);
+    await from.getByRole('button', { name: 'Add', exact: true }).click();
+  };
+  const row = (on: Page, name: string) => on.getByRole('listitem').filter({ hasText: name });
+  const live = { timeout: 2000 };
+  await expect(other.getByLabel('Item')).toBeVisible();
+
+  await add(page, 'Milk');
+  await expect(row(other, 'Milk')).toBeVisible(live);
+  await row(other, 'Milk').getByRole('checkbox').click();
+  await expect(row(page, 'Milk').getByRole('checkbox')).toBeChecked(live);
+  await row(page, 'Milk').getByRole('button', { name: 'Remove Milk' }).click();
+  await expect(row(other, 'Milk')).toHaveCount(0, live);
+
+  await other.goto(`/p/${home.key}/home`);
+  await expect(other.getByText('0 to buy')).toBeVisible();
+  await add(page, 'Eggs');
+  await expect(other.getByText('Eggs')).toBeVisible(live);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/items/*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await row(page, 'Eggs').getByRole('checkbox').click();
+  const lists = await apiGet<{ lists: { id: string }[] }>(other, `/projects/${home.key}/lists`);
+  await apiPost(other, `/projects/${home.key}/lists/${lists.lists[0]!.id}/items`, { name: 'Bread' });
+  await page.waitForTimeout(500);
+  await expect(row(page, 'Eggs').getByRole('checkbox')).toBeChecked();
+  release();
+  await expect(row(page, 'Bread')).toBeVisible(live);
+  await expect(row(page, 'Eggs').getByRole('checkbox')).toBeChecked();
 });

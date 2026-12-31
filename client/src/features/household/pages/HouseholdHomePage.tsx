@@ -63,7 +63,7 @@ export function HouseholdHomePage() {
     dayKey(addDays(new Date(), APPOINTMENT_DAYS - 1)),
     project.key,
   );
-  const lists = useShoppingLists(project.key, false);
+  const lists = useShoppingLists(project.key);
   const tasks = due.data?.pages.flatMap((page) => page.items) ?? [];
   const groups = [
     ...project.memberList.map((member) => ({
