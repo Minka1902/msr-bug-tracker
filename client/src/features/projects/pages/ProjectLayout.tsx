@@ -15,7 +15,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Outlet, useParams } from 'react-router';
-import { hasConclusions, MODULE_META } from '@msr/shared/modules';
+import { hasConclusions, workflowsFor } from '@msr/shared/modules';
 import { can } from '@msr/shared/permissions';
 import { toast } from 'sonner';
 import { Badge } from '../../../components/ui/Badge';
@@ -151,7 +151,7 @@ export function ProjectLayout() {
         items={TABS[data.kind]
           .filter(
             (tab) =>
-              (tab.path !== 'bugs' || MODULE_META[data.module].taskTypes.includes('bug')) &&
+              (tab.path !== 'bugs' || workflowsFor(data.module).includes('bug')) &&
               (tab.path !== 'conclusions' || hasConclusions(data.module)),
           )
           .map((tab) => ({

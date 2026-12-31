@@ -1,6 +1,7 @@
 import { ListTodo, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Checkbox } from '../../../components/ui/Checkbox';
+import { workflowsFor } from '@msr/shared/modules';
 import type { ProjectDetail, TaskCard } from '@msr/shared/types';
 import { Button } from '../../../components/ui/Button';
 import { DataTable } from '../../../components/ui/DataTable';
@@ -49,7 +50,8 @@ export function TaskListView({ project, bugsOnly = false, onOpen }: TaskListView
   const list = useTaskList({ projectKey: project.key }, query);
   const tasks = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
   const columns = useMemo(() => taskColumns(project, { bugsOnly }), [project, bugsOnly]);
-  const defs = useMemo(() => taskFilterDefs(options, { bugsOnly }), [options, bugsOnly]);
+  const withBugs = workflowsFor(project.module).includes('bug');
+  const defs = useMemo(() => taskFilterDefs(options, { bugsOnly, withBugs }), [options, bugsOnly, withBugs]);
   const selected = tasks.filter((task) => selection.ids.has(task.id));
 
   useEffect(() => {

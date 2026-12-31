@@ -33,6 +33,7 @@ export const useTaskOptions = (project: OptionsProject) => {
     const cardTypes = project.cardTypes ?? [];
     const roleId = project.memberList.find((member) => member.id === user.id)?.roleId ?? '';
     const builtIn = project.module ? MODULE_META[project.module].taskTypes : TASK_TYPES;
+    const hasBugs = project.statuses.some((item) => item.workflow === 'bug');
     const status = (workflow?: Workflow): PickerOption[] =>
       project.statuses
         .filter((item) => !workflow || item.workflow === workflow)
@@ -40,7 +41,7 @@ export const useTaskOptions = (project: OptionsProject) => {
           value: item.id,
           label: item.name,
           color: item.color,
-          group: workflow ? undefined : item.workflow === 'bug' ? 'Bugs' : 'Tasks',
+          group: workflow || !hasBugs ? undefined : item.workflow === 'bug' ? 'Bugs' : 'Tasks',
         }));
     return {
       status,

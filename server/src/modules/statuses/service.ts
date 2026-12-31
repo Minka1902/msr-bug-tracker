@@ -1,4 +1,5 @@
 import type { StatusCategory, Workflow } from '@msr/shared/enums';
+import { PROJECT_MODULES, workflowsFor } from '@msr/shared/modules';
 import type { ProjectStatus } from '@msr/shared/types';
 import { query, queryOne, transaction, type Db } from '../../db/pool';
 import { badRequest, notFound } from '../../lib/httpError';
@@ -15,7 +16,14 @@ interface StatusRow {
 
 const STATUS_COLUMNS = 'id, workflow, name, color, category, position';
 
+const BUG_MODULES = PROJECT_MODULES.filter((module) => workflowsFor(module).includes('bug'));
+
+/** The bug workflow only shows in projects whose module has bugs, or that still hold a bug from before. */
+export const SHOWN_STATUS = `(workflow <> 'bug'
+  OR EXISTS (SELECT 1 FROM projects WHERE id = $1 AND module IN (${BUG_MODULES.map((module) => `'${module}'`).join(', ')}))
+  OR EXISTS (SELECT 1 FROM tasks WHERE project_id = $1 AND type = 'bug'))`;
 const LIST_STATUSES = `SELECT ${STATUS_COLUMNS} FROM project_statuses WHERE project_id = $1 ORDER BY workflow, position, created_at`;
+const LIST_SHOWN_STATUSES = `SELECT ${STATUS_COLUMNS} FROM project_statuses WHERE project_id = $1 AND ${SHOWN_STATUS} ORDER BY workflow, position, created_at`;
 const GET_STATUS = `SELECT ${STATUS_COLUMNS} FROM project_statuses WHERE id = $1 AND project_id = $2`;
 const LAST_POSITION =
   'SELECT max(position) AS position FROM project_statuses WHERE project_id = $1 AND workflow = $2';
@@ -50,6 +58,9 @@ export const toStatus = (row: StatusRow): ProjectStatus => ({ ...row });
 
 export const listStatuses = (projectId: string, db?: Db) =>
   query<StatusRow>(LIST_STATUSES, [projectId], db).then((rows) => rows.map(toStatus));
+
+export const listShownStatuses = (projectId: string) =>
+  query<StatusRow>(LIST_SHOWN_STATUSES, [projectId]).then((rows) => rows.map(toStatus));
 
 export const getStatus = (projectId: string, statusId: string, db?: Db) =>
   queryOne<StatusRow>(GET_STATUS, [statusId, projectId], db);

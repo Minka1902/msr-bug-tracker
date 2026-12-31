@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Workflow } from '@msr/shared/enums';
-import { MODULE_META } from '@msr/shared/modules';
+import { workflowsFor } from '@msr/shared/modules';
 import { FilterBar } from '../../../components/ui/FilterBar';
 import { useLocalState } from '../../../hooks/useLocalState';
 import { useUrlFilters } from '../../../hooks/useUrlFilters';
@@ -34,11 +34,14 @@ export function BoardPage() {
     `msr-board-group-${project.key}`,
     household ? 'assignee' : 'none',
   );
-  const hasBugs = MODULE_META[project.module].taskTypes.includes('bug');
+  const hasBugs = workflowsFor(project.module).includes('bug');
   const workflow = hasBugs && params.get('workflow') === 'bug' ? 'bug' : 'task';
   const defs = useMemo(
-    () => taskFilterDefs(options).filter((def) => def.key !== 'status' && (household || def.key !== 'type')),
-    [options, household],
+    () =>
+      taskFilterDefs(options, { withBugs: hasBugs }).filter(
+        (def) => def.key !== 'status' && (household || def.key !== 'type'),
+      ),
+    [options, household, hasBugs],
   );
 
   return (

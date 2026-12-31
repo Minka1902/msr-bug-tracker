@@ -17,12 +17,13 @@ import type { TaskOptions } from './useTaskOptions';
 
 interface TaskFilterDefsOptions {
   bugsOnly?: boolean;
+  withBugs?: boolean;
   byCategory?: boolean;
 }
 
 export const taskFilterDefs = (
   options: TaskOptions,
-  { bugsOnly, byCategory }: TaskFilterDefsOptions = {},
+  { bugsOnly, withBugs = true, byCategory }: TaskFilterDefsOptions = {},
 ): FilterDef[] => [
   byCategory
     ? {
@@ -55,7 +56,17 @@ export const taskFilterDefs = (
         },
       ]),
   { key: 'priority', label: 'Priority', icon: <Flag />, type: 'multi', options: options.priority },
-  { key: 'severity', label: 'Severity', icon: <Bug />, type: 'multi', options: options.severity },
+  ...(withBugs
+    ? [
+        {
+          key: 'severity',
+          label: 'Severity',
+          icon: <Bug />,
+          type: 'multi' as const,
+          options: options.severity,
+        },
+      ]
+    : []),
   {
     key: 'assignee',
     label: 'Assignee',

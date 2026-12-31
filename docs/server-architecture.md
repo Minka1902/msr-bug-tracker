@@ -212,7 +212,7 @@ A project's `kind` is `software` or `household`, fixed when the project is creat
 - the starter labels Kitchen, Laundry, Outdoor, School and Pets
 - a Groceries list
 
-The client offers chore, errand, task and discussion (`MODULE_META.household.taskTypes`). Its tabs are Home, Chores (the board grouped by person), All tasks, Shopping, Calendar, Activity and Settings.
+The client offers chore, errand, task and discussion (`MODULE_META.household.taskTypes`), and the API refuses any type the project's module doesn't have. Imports and cards moved in from another project become a `task` instead. The bug workflow's rows stay in the database but only show (`SHOWN_STATUS`) in modules with bugs, or while a project still holds an older bug card. Its tabs are Home, Chores (the board grouped by person), All tasks, Shopping, Calendar, Activity and Settings.
 
 `modules/shopping` serves lists and items under `/projects/:key/lists`:
 

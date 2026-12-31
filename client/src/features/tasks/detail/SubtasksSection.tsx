@@ -1,6 +1,7 @@
 import { GitBranch, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { supportedType } from '@msr/shared/modules';
 import type { ProjectDetail, TaskDetail } from '@msr/shared/types';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Badge } from '../../../components/ui/Badge';
@@ -29,7 +30,7 @@ export function SubtasksSection({ task, project, canCreate, onOpen }: SubtasksSe
         projectKey: task.projectKey,
         title: value,
         parentId: task.id,
-        type: task.type === 'bug' ? 'bug' : 'task',
+        type: task.type === 'bug' ? supportedType(project.module, 'bug') : 'task',
       },
       {
         onError: (error) => {

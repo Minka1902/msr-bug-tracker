@@ -70,3 +70,24 @@ test('households lead the sidebar and the main household comes first', async ({ 
   await page.reload();
   await expect(projectLinks).toHaveText(['Lake Cabin', 'First Home', 'Work Stuff']);
 });
+
+test('a household never mentions bugs', async ({ page }) => {
+  await signUp(page, 'Hedy Home');
+  const home = await createProject(page, 'Quiet Home', undefined, 'household');
+  await createTask(page, home.key, { title: 'Dishes', type: 'chore' });
+
+  await page.goto(`/p/${home.key}/bugs`);
+  await expect(page).toHaveURL(new RegExp(`/p/${home.key}/board`));
+
+  for (const path of ['settings/workflows', 'overview']) {
+    await page.goto(`/p/${home.key}/${path}`);
+    await expect(page.getByText(path === 'overview' ? 'By type' : 'Categories drive progress')).toBeVisible();
+    await expect(page.locator('main').getByText(/bug/i)).toHaveCount(0);
+  }
+
+  await page.goto(`/p/${home.key}/list`);
+  await expect(page.getByText('Dishes').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await expect(page.getByText('Priority', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('Severity')).toHaveCount(0);
+});

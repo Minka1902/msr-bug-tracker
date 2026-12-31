@@ -37,6 +37,56 @@ const setupHousehold = async () => {
 };
 
 describe('household projects', () => {
+  it('has no bugs: no bug statuses, and creating or changing a card to one is refused', async () => {
+    const parent = agentFor();
+    await registerUser(parent);
+    const home = await createHousehold(parent);
+    expect(home.statuses.map((status) => status.workflow)).not.toContain('bug');
+    const chore = await createTask(parent, 'HOME', { title: 'Dishes', type: 'chore' });
+
+    const created = await parent.post('/api/projects/HOME/tasks').send({ title: 'Leak', type: 'bug' });
+    expect(created).toMatchObject({
+      status: 400,
+      body: { error: "Bug cards aren't part of this project" },
+    });
+    await parent.patch(`/api/tasks/${chore.id}`).send({ type: 'bug' }).expect(400);
+
+    const software = await createProject(parent, { key: 'WEB' });
+    expect(new Set(software.statuses.map((status) => status.workflow))).toEqual(new Set(['task', 'bug']));
+    await parent.post('/api/projects/WEB/tasks').send({ title: 'Mop', type: 'chore' }).expect(400);
+  });
+
+  it('keeps a bug that was already there working until it becomes something else', async () => {
+    const parent = agentFor();
+    await registerUser(parent);
+    const home = await createHousehold(parent);
+    const card = await createTask(parent, 'HOME', { title: 'Leak' });
+    await pool.query(
+      `UPDATE tasks SET type = 'bug', status_id = (SELECT id FROM project_statuses
+         WHERE project_id = $1 AND workflow = 'bug' ORDER BY position LIMIT 1) WHERE id = $2`,
+      [home.id, card.id],
+    );
+    const workflows = async () => {
+      const { body } = await parent.get('/api/projects/HOME').expect(200);
+      return new Set(body.project.statuses.map((status: { workflow: string }) => status.workflow));
+    };
+
+    expect(await workflows()).toEqual(new Set(['task', 'bug']));
+    await parent.patch(`/api/tasks/${card.id}`).send({ title: 'Kitchen leak', type: 'bug' }).expect(200);
+    await parent.patch(`/api/tasks/${card.id}`).send({ type: 'errand' }).expect(200);
+    expect(await workflows()).toEqual(new Set(['task']));
+  });
+
+  it('turns a card type the new project lacks into a task when a card moves in', async () => {
+    const parent = agentFor();
+    await registerUser(parent);
+    const home = await createHousehold(parent);
+    await createProject(parent, { key: 'WEB' });
+    const bug = await createTask(parent, 'WEB', { title: 'Leak', type: 'bug' });
+    const { body } = await parent.post(`/api/tasks/${bug.id}/move`).send({ projectKey: 'HOME' }).expect(200);
+    expect(body.task).toMatchObject({ type: 'task', statusId: statusOf(home, 'task', 'To do') });
+  });
+
   it('sets up family roles, simple statuses, starter labels and a groceries list', async () => {
     const { parent, project } = await setupHousehold();
     expect(project).toMatchObject({ kind: 'household', module: 'household' });

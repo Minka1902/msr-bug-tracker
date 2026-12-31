@@ -24,7 +24,7 @@ import { listLabels } from '../labels/service';
 import { listMembers } from '../members/service';
 import { listRoles } from '../roles/service';
 import { activeSubscription, claimProjectSlot, recordCreation } from '../shop/service';
-import { listStatuses } from '../statuses/service';
+import { listShownStatuses } from '../statuses/service';
 import { claimMainHousehold } from './mainHousehold';
 
 export type ArchivedFilter = 'active' | 'archived' | 'all';
@@ -213,7 +213,7 @@ export const getProjectDetail = async (
 ): Promise<ProjectDetail> => {
   const [summary, statuses, labels, roles, memberList, extras] = await Promise.all([
     getProjectSummary(projectId, userId, timezone),
-    listStatuses(projectId),
+    listShownStatuses(projectId),
     listLabels(projectId),
     listRoles(projectId),
     listMembers(projectId),
