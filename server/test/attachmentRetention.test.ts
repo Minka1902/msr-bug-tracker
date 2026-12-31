@@ -4,17 +4,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { pool } from '../src/db/pool';
 import { purgeDoneAttachments } from '../src/modules/attachments/service';
-import { createTask, resetDb, setupTeam, statusOf, type Agent } from './helpers';
+import { createTask, resetDb, setupTeam, statusOf, uploadFixtures } from './helpers';
 
 beforeEach(resetDb);
-
-const fixture = (name: string) => path.join(import.meta.dirname, 'fixtures', name);
-
-const upload = async (agent: Agent, taskId: string, ...files: string[]) => {
-  const request = agent.post(`/api/tasks/${taskId}/attachments`);
-  files.forEach((file) => request.attach('files', fixture(file)));
-  return (await request.expect(201)).body.attachments as { id: string; url: string; name: string }[];
-};
 
 const storedPath = async (attachmentId: string) =>
   path.join(
@@ -48,7 +40,7 @@ const liveCount = async (taskId: string) =>
 const closedTeamTask = async () => {
   const team = await setupTeam();
   const task = await createTask(team.owner, team.project.key);
-  const files = await upload(team.owner, task.id, 'red.png', 'notes.log');
+  const files = await uploadFixtures(team.owner, task.id, 'red.png', 'notes.log');
   await team.owner
     .patch(`/api/tasks/${task.id}`)
     .send({ statusId: statusOf(team.project, 'task', 'Done') })
@@ -99,10 +91,10 @@ describe('attachment retention', () => {
     await uploadedDaysAgo(task.id, 30);
 
     const old = await createTask(owner, project.key, { statusId: statusOf(project, 'task', 'Done') });
-    const [stale] = await upload(owner, old.id, 'red.png');
+    const [stale] = await uploadFixtures(owner, old.id, 'red.png');
     await uploadedDaysAgo(old.id, 30);
     await doneDaysAgo(old.id, 30);
-    const [fresh] = await upload(owner, old.id, 'notes.log');
+    const [fresh] = await uploadFixtures(owner, old.id, 'notes.log');
     await pool.query("UPDATE attachments SET created_at = now() - interval '2 days' WHERE id = $1", [
       fresh!.id,
     ]);
@@ -122,7 +114,7 @@ describe('attachment retention', () => {
   it('keeps a shared file while a copy of the card still uses it', async () => {
     const { owner, project } = await setupTeam();
     const task = await createTask(owner, project.key);
-    const [image] = await upload(owner, task.id, 'red.png');
+    const [image] = await uploadFixtures(owner, task.id, 'red.png');
     await owner
       .patch(`/api/tasks/${task.id}`)
       .send({ description: `See ![shot](${image!.url})` })

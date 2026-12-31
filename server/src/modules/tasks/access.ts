@@ -5,6 +5,7 @@ import type { ProjectModule } from '@msr/shared/modules';
 import { canEditTask, cardTypeAllows, isOwnTask, missingTaskPermissions } from '@msr/shared/permissions';
 import type { UpdateTaskInput } from '@msr/shared/schemas/task';
 import { forbidden, notFound } from '../../lib/httpError';
+import { UUID } from '../../lib/uuid';
 import { assertCanWrite, assertWritable, toProjectContext, type ProjectContext } from '../projects/access';
 import { resolveIdentifier } from './service';
 
@@ -50,8 +51,6 @@ const LOAD_TASK = `
   WHERE t.id = $1
     AND (ct.id IS NULL OR ct.view_role_ids = '{}' OR m.role_id = ANY(ct.view_role_ids) OR p.owner_id = $2
          OR t.assignee_id = $2 OR t.reporter_id = $2)`;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const loadTaskAccess = async (taskId: string, userId: string) => {
   if (!UUID.test(taskId)) return null;

@@ -82,6 +82,13 @@ export const copyIntoStorage = async (sourcePath: string, key: string, mime: str
   await fs.copyFile(sourcePath, target);
 };
 
+export const readStored = async (key: string) => {
+  if (!r2) return fs.readFile(storagePath(key));
+  const response = await r2.fetch(objectUrl(key));
+  await assertStored(response);
+  return Buffer.from(await response.arrayBuffer());
+};
+
 export const sendStored = async (req: Request, res: Response, key: string) => {
   if (!r2) {
     res.sendFile(storagePath(key));

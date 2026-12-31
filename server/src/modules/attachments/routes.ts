@@ -1,18 +1,17 @@
 import { Router, type Request } from 'express';
+import { can } from '@msr/shared/permissions';
 import { config } from '../../config';
-import { HttpError, badRequest, forbidden, notFound } from '../../lib/httpError';
-import { sendStored } from '../../lib/storage';
+import { badRequest, forbidden, notFound } from '../../lib/httpError';
 import { ATTACHMENT_TYPES, storeUploads, uploadFiles } from '../../lib/upload';
+import type { RateLimits } from '../../middleware/rateLimits';
 import { assertCanWrite, assertWritable } from '../projects/access';
 import { loadTaskAccess } from '../tasks/access';
-import { ATTACHMENT_RETENTION_DAYS } from '@msr/shared/attachments';
-import { can } from '@msr/shared/permissions';
+import { loadAttachmentAccess } from './access';
+import { isSigned } from './links';
+import { sendAttachment } from './send';
 import { deleteAttachment, getAttachment, listAttachments, saveAttachments } from './service';
 
-const INLINE_TYPES = /^(image\/|video\/|application\/pdf$)/;
 const MAX_FILES = 10;
-const PURGED_MESSAGE = `Deleted ${ATTACHMENT_RETENTION_DAYS} days after the card was done`;
-const PURGED_IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="120" viewBox="0 0 480 120" role="img" aria-label="Image deleted"><rect width="480" height="120" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="6 6"/><text x="240" y="54" text-anchor="middle" font-family="system-ui,sans-serif" font-size="18" font-weight="600" fill="#475569">Image deleted</text><text x="240" y="80" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" fill="#64748b">${PURGED_MESSAGE}</text></svg>`;
 
 const receive = async (req: Request) => {
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
@@ -47,45 +46,34 @@ export const createAttachmentsRouter = () => {
   });
 
   router.get('/attachments/:id', async (req, res) => {
-    const file = await getAttachment(req.params.id).catch(() => undefined);
-    const allowed =
-      file &&
-      (file.task_id ? await loadTaskAccess(file.task_id, req.user!.id) : file.uploader_id === req.user!.id);
-    if (!file || !allowed) throw notFound('File not found');
-    if (file.purged_at) {
-      if (!file.mime.startsWith('image/')) throw new HttpError(410, PURGED_MESSAGE);
-      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-      res.type('svg').send(PURGED_IMAGE);
-      return;
-    }
-    res.setHeader('Content-Type', file.mime);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
-    );
-    res.setHeader(
-      'Content-Disposition',
-      `${INLINE_TYPES.test(file.mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-    );
-    await sendStored(req, res, file.storage_key);
+    await sendAttachment(req, res, (await loadAttachmentAccess(req.params.id, req.user!.id)).file);
   });
 
   router.delete('/attachments/:id', async (req, res) => {
-    const file = await getAttachment(req.params.id).catch(() => undefined);
-    if (!file) throw notFound('File not found');
-    if (file.task_id) {
-      const access = await loadTaskAccess(file.task_id, req.user!.id);
-      if (!access) throw notFound('File not found');
+    const { file, access } = await loadAttachmentAccess(req.params.id, req.user!.id);
+    if (access) {
       assertWritable(access.project);
       if (file.uploader_id !== req.user!.id && !can(access.project.permissions, 'attachment.delete_any'))
         throw forbidden(`Your role (${access.project.roleName}) can't delete others' files`, {
           missing: ['attachment.delete_any'],
         });
-    } else if (file.uploader_id !== req.user!.id) throw notFound('File not found');
+    }
     await deleteAttachment(file.id, req.user!.id);
     res.status(204).end();
+  });
+
+  return router;
+};
+
+export const createFilesRouter = (limits: RateLimits) => {
+  const router = Router();
+
+  router.get('/:id', limits.files, async (req, res) => {
+    const { id } = req.params as { id: string };
+    if (!isSigned(id, req.query.exp, req.query.sig)) throw forbidden('This link has expired');
+    const file = await getAttachment(id);
+    if (!file) throw notFound('File not found');
+    await sendAttachment(req, res, file);
   });
 
   return router;
