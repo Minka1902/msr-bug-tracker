@@ -183,3 +183,43 @@ test('photos inside pasted web content are saved with the card, or become a link
   await page.reload();
   await expectLoaded(description.locator('img'));
 });
+
+test('downloads all attachments, the selected ones, or one', async ({ page }) => {
+  await signUp(page, 'File Collector');
+  const { key } = await createProject(page, 'Files');
+  const task = await createTask(page, key, { title: 'Collect' });
+  await page.goto(`/p/${key}/${task.number}`);
+  const attachments = page.getByRole('region', { name: 'Attachments' });
+  await attachments.locator('input[type=file]').setInputFiles(
+    ['one.txt', 'two.txt', 'three.txt'].map((name) => ({
+      name,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(`Notes in ${name}`),
+    })),
+  );
+  await expect(attachments.getByText('three.txt')).toBeVisible();
+  const download = async (button: string) => {
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      attachments.getByRole('button', { name: button, exact: true }).click(),
+    ]);
+    return { name: file.suggestedFilename(), content: fs.readFileSync(await file.path(), 'latin1') };
+  };
+
+  const all = await download('Download all');
+  expect(all.name).toBe(`${task.identifier}-files.zip`);
+  for (const name of ['one', 'two', 'three']) expect(all.content).toContain(`Notes in ${name}.txt`);
+
+  await attachments.getByRole('button', { name: 'Select files' }).click();
+  await expect(attachments.getByRole('button', { name: 'Download (0)' })).toBeDisabled();
+  await attachments.getByRole('checkbox', { name: 'Select one.txt' }).click();
+  await attachments.getByText('three.txt').click();
+  const some = await download('Download (2)');
+  expect(some.content).toContain('Notes in one.txt');
+  expect(some.content).toContain('Notes in three.txt');
+  expect(some.content).not.toContain('Notes in two.txt');
+  await expect(attachments.getByRole('checkbox')).toHaveCount(0);
+
+  await attachments.getByText('two.txt').hover();
+  expect(await download('Download two.txt')).toEqual({ name: 'two.txt', content: 'Notes in two.txt' });
+});

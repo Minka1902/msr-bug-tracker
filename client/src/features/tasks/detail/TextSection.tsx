@@ -12,7 +12,7 @@ export function TextSection({ title, icon, action, children }: TextSectionProps)
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {icon && <span className="text-muted [&_svg]:size-4">{icon}</span>}
         <h3 id={headingId} className="flex-1 text-sm font-semibold">
           {title}

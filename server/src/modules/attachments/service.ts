@@ -108,10 +108,13 @@ export const toAttachment = (row: AttachmentRow): Attachment => ({
 export const getAttachment = async (id: string) =>
   UUID.test(id) ? queryOne<AttachmentRow>(`${ATTACHMENT_SELECT} WHERE f.id = $1`, [id]) : undefined;
 
-export const listAttachments = (taskId: string) =>
+export const listTaskFiles = (taskId: string) =>
   query<AttachmentRow>(`${ATTACHMENT_SELECT} WHERE f.task_id = $1 ORDER BY f.created_at, f.storage_key`, [
     taskId,
-  ]).then((rows) => rows.map(toAttachment));
+  ]);
+
+export const listAttachments = (taskId: string) =>
+  listTaskFiles(taskId).then((rows) => rows.map(toAttachment));
 
 const listByIds = (ids: string[], db?: Db) =>
   query<AttachmentRow>(

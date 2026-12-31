@@ -50,6 +50,10 @@ const useTaskMutation = <TInput, TResult>(taskId: string, request: (input: TInpu
   });
 };
 
+/** Every file of the card, or only the chosen ones: a single file as itself, several as a zip. */
+export const attachmentsDownloadUrl = (taskId: string, ids?: string[]) =>
+  `/api/tasks/${taskId}/attachments/download${ids ? `?ids=${ids.join(',')}` : ''}`;
+
 export const useAttachments = (taskId: string) =>
   useQuery({
     queryKey: keys.attachments(taskId),

@@ -84,6 +84,7 @@ test('phones navigate from the bottom: tab bar, menu sheet and a + button on the
   await tabBar.getByRole('button', { name: 'Menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
   await expect(menu.getByRole('link', { name: 'Calendar' })).toBeVisible();
+  await menu.evaluate((sheet) => Promise.all(sheet.getAnimations().map((animation) => animation.finished)));
   const heading = await centerOf(page, menu.getByRole('heading', { name: 'Menu' }));
   await swipe(page, heading, 0, 260);
   await expect(menu).toBeHidden();

@@ -1,17 +1,19 @@
 import { Router, type Request } from 'express';
+import { formatIdentifier } from '@msr/shared/identifiers';
 import { can } from '@msr/shared/permissions';
-import { attachmentFromUrlSchema } from '@msr/shared/schemas/attachment';
+import { attachmentFromUrlSchema, downloadAttachmentsSchema } from '@msr/shared/schemas/attachment';
 import { config } from '../../config';
 import { fetchImage } from '../../lib/fetchImage';
-import { badRequest, forbidden, notFound } from '../../lib/httpError';
+import { HttpError, badRequest, forbidden, notFound } from '../../lib/httpError';
 import { ATTACHMENT_TYPES, IMAGE_TYPES, storeUploads, uploadFiles } from '../../lib/upload';
 import type { RateLimits } from '../../middleware/rateLimits';
 import { assertCanWrite, assertWritable } from '../projects/access';
 import { loadTaskAccess } from '../tasks/access';
 import { loadAttachmentAccess } from './access';
 import { isSigned } from './links';
-import { sendAttachment } from './send';
-import { deleteAttachment, getAttachment, listAttachments, saveAttachments } from './service';
+import { PURGED_MESSAGE, sendAttachment } from './send';
+import { deleteAttachment, getAttachment, listAttachments, listTaskFiles, saveAttachments } from './service';
+import { sendZip } from './zip';
 
 const MAX_FILES = 10;
 
@@ -64,6 +66,18 @@ export const createAttachmentsRouter = (limits: RateLimits) => {
   router.get('/tasks/:taskId/attachments', async (req, res) => {
     if (!(await loadTaskAccess(req.params.taskId, req.user!.id))) throw notFound('Task not found');
     res.json({ attachments: await listAttachments(req.params.taskId) });
+  });
+
+  router.get('/tasks/:taskId/attachments/download', async (req, res) => {
+    const access = await loadTaskAccess(req.params.taskId, req.user!.id);
+    if (!access) throw notFound('Task not found');
+    const { ids } = downloadAttachmentsSchema.parse(req.query);
+    const files = (await listTaskFiles(access.task.id)).filter((file) => !ids || ids.includes(file.id));
+    if (!files.length || (ids && files.length < new Set(ids).size)) throw notFound('File not found');
+    const live = files.filter((file) => !file.purged_at);
+    if (!live.length) throw new HttpError(410, PURGED_MESSAGE);
+    if (live.length === 1) await sendAttachment(req, res, live[0]!, { download: true });
+    else await sendZip(res, live, `${formatIdentifier(access.project.key, access.task.number)}-files.zip`);
   });
 
   router.get('/attachments/:id', async (req, res) => {
