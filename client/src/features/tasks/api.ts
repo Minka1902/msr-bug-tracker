@@ -186,18 +186,25 @@ export const useUpdateTask = () => {
   });
 };
 
-const useTaskAction = <TInput>(request: (input: TInput) => Promise<TaskDetail | void>) => {
+const useTaskAction = <TInput>(request: (input: TInput) => Promise<TaskDetail>) => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: request,
     onSuccess: (task) => {
-      if (task) client.setQueryData(taskKeys.detail(task.id), task);
+      client.setQueryData(taskKeys.detail(task.id), task);
       return invalidateTaskData(client);
     },
   });
 };
 
-export const useDeleteTask = () => useTaskAction((id: string) => api(`/tasks/${id}`, { method: 'DELETE' }));
+export const useDeleteTask = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/tasks/${id}`, { method: 'DELETE' }),
+    // Not returned: waiting for the refetch would unmount the open card before its own onSuccess closes it.
+    onSuccess: () => void invalidateTaskData(client),
+  });
+};
 
 export const useDuplicateTask = () =>
   useTaskAction((id: string) =>

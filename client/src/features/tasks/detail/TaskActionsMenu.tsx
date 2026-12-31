@@ -58,7 +58,7 @@ export function TaskActionsMenu({
       onSuccess: () => {
         toast.success(`${task.identifier} deleted`);
         if (onClose) onClose();
-        else navigate(`/p/${task.projectKey}/list`);
+        else navigate(`/p/${task.projectKey}/list`, { replace: true });
       },
       onError,
     });
@@ -67,8 +67,8 @@ export function TaskActionsMenu({
   const duplicate = () =>
     duplicateTask.mutate(task.id, {
       onSuccess: (copy) => {
-        toast.success(`Duplicated as ${copy!.identifier}`);
-        onNavigate(copy!.identifier);
+        toast.success(`Duplicated as ${copy.identifier}`);
+        onNavigate(copy.identifier);
       },
       onError,
     });
@@ -126,8 +126,8 @@ export function TaskActionsMenu({
             {
               onSuccess: (moved) => {
                 setMoving(false);
-                toast.success(`Moved to ${moved!.identifier}`);
-                navigate(`/p/${moved!.projectKey}/${moved!.number}`);
+                toast.success(`Moved to ${moved.identifier}`);
+                navigate(`/p/${moved.projectKey}/${moved.number}`);
               },
               onError,
             },
