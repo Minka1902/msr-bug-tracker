@@ -77,7 +77,7 @@ export function Sheet({
           onCloseAutoFocus={onCloseAutoFocus}
           style={offset ? { transform: `translateY(${offset}px)` } : undefined}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col overflow-hidden rounded-t-card border-t border-border bg-surface-raised shadow-pop outline-none animate-sheet-in',
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col overflow-clip rounded-t-card border-t border-border bg-surface-raised shadow-pop outline-none animate-sheet-in',
             full && 'h-[92dvh]',
             !dragging && 'transition-transform duration-200',
             className,
@@ -118,7 +118,7 @@ export function Sheet({
           </div>
           <div
             className={cn(
-              'flex-1 overflow-y-auto overscroll-contain px-4 scrollbar-thin',
+              'relative flex-1 overflow-y-auto overscroll-contain px-4 scrollbar-thin',
               footer ? 'pb-4' : 'pb-[max(env(safe-area-inset-bottom),1rem)]',
               bodyClassName,
             )}
