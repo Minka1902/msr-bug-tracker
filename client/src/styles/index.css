@@ -151,6 +151,24 @@
   }
 }
 
+@utility animate-confetti {
+  animation: confetti 1.3s cubic-bezier(0.15, 0.7, 0.4, 1) both;
+}
+
+@keyframes confetti {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(var(--turn));
+  }
+}
+
 @keyframes sheet-in {
   from {
     transform: translateY(100%);

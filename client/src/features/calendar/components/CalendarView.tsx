@@ -21,7 +21,7 @@ import { PHONE } from '../../../lib/media';
 import { useTaskPeek } from '../../tasks/useTaskPeek';
 import { useCalendarItems } from '../api';
 import { dayKey, weekStartsOn, type WeekStart } from '../calendarDates';
-import { AgendaList } from './AgendaList';
+import { AgendaList, type AgendaEmptyState } from './AgendaList';
 import { CalendarToolbar, type CalendarMode } from './CalendarToolbar';
 import { EventModal, type EventDefaults } from './EventModal';
 import { MonthGrid } from './MonthGrid';
@@ -33,6 +33,7 @@ interface CalendarViewProps {
   appointments?: boolean;
   storageKey?: string;
   agendaDays?: number;
+  agendaEmptyState?: AgendaEmptyState;
   className?: string;
 }
 
@@ -68,6 +69,7 @@ export function CalendarView({
   appointments,
   storageKey = 'msr-calendar-mode',
   agendaDays = 42,
+  agendaEmptyState,
   className,
 }: CalendarViewProps) {
   const step = (direction: 1 | -1) =>
@@ -153,7 +155,13 @@ export function CalendarView({
         />
       )}
       {items.data && mode === 'agenda' && (
-        <AgendaList items={items.data} from={from} to={to} onOpenItem={openItem} />
+        <AgendaList
+          items={items.data}
+          from={from}
+          to={to}
+          onOpenItem={openItem}
+          emptyState={agendaEmptyState}
+        />
       )}
       <EventModal
         open={editorOpen}

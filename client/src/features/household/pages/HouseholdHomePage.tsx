@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { CalendarItem, TaskCard } from '@msr/shared/types';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
+import { Celebration } from '../../../components/ui/Celebration';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { Skeleton } from '../../../components/ui/Skeleton';
@@ -21,6 +22,8 @@ import { TaskSwipeRow } from '../../tasks/components/TaskSwipeRow';
 import { ChoreCheckRow } from '../components/ChoreCheckRow';
 import { UpcomingAppointments } from '../components/UpcomingAppointments';
 import { WeatherCard } from '../components/WeatherCard';
+import { HOUSEHOLD_COPY } from '../copy';
+import { useCelebrateDone } from '../hooks/useCelebrateDone';
 import { useShoppingLists } from '../shoppingApi';
 
 const UPCOMING_DAYS = 7;
@@ -58,6 +61,9 @@ export function HouseholdHomePage() {
     { projectKey: project.key },
     { dueTo: today, hideDone: 'true', sort: 'due', dir: 'asc' },
   );
+  const { parties, celebrate } = useCelebrateDone(() =>
+    due.refetch().then(({ data }) => data?.pages[0]?.items.length ?? 1),
+  );
   const upcoming = useCalendarItems(today, weekEnd, project.key);
   const appointments = useCalendarItems(
     today,
@@ -91,11 +97,10 @@ export function HouseholdHomePage() {
           {due.error && <ErrorState error={due.error} onRetry={due.refetch} />}
           {due.isPending && <Skeleton className="h-10" count={4} />}
           {due.data && !groups.length && (
-            <EmptyState
-              icon={<PartyPopper />}
-              title="All done for today"
-              description="Nothing is due or overdue."
-            />
+            <div className="relative">
+              <EmptyState icon={<PartyPopper />} {...HOUSEHOLD_COPY.nothingDue} />
+              {parties > 0 && <Celebration key={parties} />}
+            </div>
           )}
           {groups.map((group) => (
             <section
@@ -111,8 +116,8 @@ export function HouseholdHomePage() {
                 <span className="font-normal text-subtle">{group.tasks.length}</span>
               </h3>
               {group.tasks.map((task) => (
-                <TaskSwipeRow key={task.id} task={task}>
-                  <ChoreCheckRow task={task} project={project} onOpen={openTask} />
+                <TaskSwipeRow key={task.id} task={task} onDone={celebrate}>
+                  <ChoreCheckRow task={task} project={project} onOpen={openTask} onDone={celebrate} />
                 </TaskSwipeRow>
               ))}
             </section>
@@ -183,7 +188,13 @@ export function HouseholdHomePage() {
             {upcoming.isPending ? (
               <Skeleton className="h-24" />
             ) : (
-              <AgendaList items={upcoming.data ?? []} from={today} to={weekEnd} onOpenItem={openItem} />
+              <AgendaList
+                items={upcoming.data ?? []}
+                from={today}
+                to={weekEnd}
+                onOpenItem={openItem}
+                emptyState={HOUSEHOLD_COPY.nothingPlanned}
+              />
             )}
           </SectionCard>
         </div>

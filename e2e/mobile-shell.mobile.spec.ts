@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { apiGet, apiPatch, createProject, createTask, signUp } from './helpers';
+import { apiGet, apiPatch, createProject, createTask, isoDay, signUp } from './helpers';
 
 const isTablet = (page: Page) => page.viewportSize()!.width >= 744;
 
@@ -195,6 +195,20 @@ test('a swipe toward the palm finishes a task and the board moves cards onto sta
   await page.mouse.up();
   await expect(page.getByText(`${boarded.identifier} moved to To Do`)).toBeVisible();
   expect((await statusOf(boarded.identifier)).statusCategory).toBe('todo');
+});
+
+test('swiping a chore done on the household Home says thank you and can be undone', async ({ page }) => {
+  await signUp(page, 'Sven Swiper');
+  const { key } = await createProject(page, 'Swipe Home', undefined, 'household');
+  await createTask(page, key, { title: 'Take out the trash', type: 'chore', dueDate: isoDay() });
+  await page.goto(`/p/${key}/home`);
+  const chore = page.getByRole('button', { name: /^Chore Take out the trash/ });
+  await swipe(page, await centerOf(page, chore), -160);
+  await expect(page.getByText('Thank you, Sven! "Take out the trash" is done.')).toBeVisible();
+  await expect(chore).toHaveCount(0);
+  await expect(page.getByTestId('celebration')).toBeAttached();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(chore).toBeVisible();
 });
 
 test('task details open as a sheet with the actions at the bottom on phones, and beside the rail on tablets', async ({

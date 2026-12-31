@@ -1,6 +1,7 @@
 import { ListTodo, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Checkbox } from '../../../components/ui/Checkbox';
+import type { TaskType } from '@msr/shared/enums';
 import { workflowsFor } from '@msr/shared/modules';
 import type { ProjectDetail, TaskCard } from '@msr/shared/types';
 import { Button } from '../../../components/ui/Button';
@@ -24,15 +25,30 @@ import { SelectToggle } from './SelectToggle';
 import { TaskRowCard } from './TaskRowCard';
 import { TaskSwipeRow } from './TaskSwipeRow';
 
+interface ListEmptyState {
+  title: string;
+  description?: string;
+  actionLabel: string;
+  type?: TaskType;
+}
+
 interface TaskListViewProps {
   project: ProjectDetail;
   bugsOnly?: boolean;
   onOpen: (task: TaskCard) => void;
+  emptyState?: ListEmptyState;
 }
 
 const DEFAULTS: FilterValues = { sort: 'updated', dir: 'desc' };
+const NO_TASKS: ListEmptyState = { title: 'No tasks yet', actionLabel: 'Add task' };
+const NO_BUGS: ListEmptyState = { title: 'No bugs reported', actionLabel: 'Report a bug', type: 'bug' };
 
-export function TaskListView({ project, bugsOnly = false, onOpen }: TaskListViewProps) {
+export function TaskListView({
+  project,
+  bugsOnly = false,
+  onOpen,
+  emptyState = bugsOnly ? NO_BUGS : NO_TASKS,
+}: TaskListViewProps) {
   const clearAll = () => {
     setSearch('');
     clear();
@@ -52,6 +68,7 @@ export function TaskListView({ project, bugsOnly = false, onOpen }: TaskListView
   const columns = useMemo(() => taskColumns(project, { bugsOnly }), [project, bugsOnly]);
   const withBugs = workflowsFor(project.module).includes('bug');
   const defs = useMemo(() => taskFilterDefs(options, { bugsOnly, withBugs }), [options, bugsOnly, withBugs]);
+  const filtered = Object.keys(filters).length > 2;
   const selected = tasks.filter((task) => selection.ids.has(task.id));
 
   useEffect(() => {
@@ -124,22 +141,15 @@ export function TaskListView({ project, bugsOnly = false, onOpen }: TaskListView
         empty={
           <EmptyState
             icon={<ListTodo />}
-            title={
-              Object.keys(filters).length > 2
-                ? 'Nothing matches these filters'
-                : bugsOnly
-                  ? 'No bugs reported'
-                  : 'No tasks yet'
-            }
+            title={filtered ? 'Nothing matches these filters' : emptyState.title}
+            description={filtered ? undefined : emptyState.description}
             action={
               permissions.can('task.create') && (
                 <Button
                   leftIcon={<Plus />}
-                  onClick={() =>
-                    openQuickCreate({ projectKey: project.key, type: bugsOnly ? 'bug' : undefined })
-                  }
+                  onClick={() => openQuickCreate({ projectKey: project.key, type: emptyState.type })}
                 >
-                  {bugsOnly ? 'Report a bug' : 'Add task'}
+                  {emptyState.actionLabel}
                 </Button>
               )
             }

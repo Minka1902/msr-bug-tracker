@@ -7,14 +7,25 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { cn } from '../../../lib/cn';
 import { itemDays, itemEnd, itemStart } from '../calendarDates';
 
+const NOTHING_SCHEDULED: AgendaEmptyState = {
+  title: 'Nothing scheduled',
+  description: 'Events and task deadlines show up here.',
+};
+
+export interface AgendaEmptyState {
+  title: string;
+  description: string;
+}
+
 interface AgendaListProps {
   items: CalendarItem[];
   from: string;
   to: string;
   onOpenItem: (item: CalendarItem) => void;
+  emptyState?: AgendaEmptyState;
 }
 
-export function AgendaList({ items, from, to, onOpenItem }: AgendaListProps) {
+export function AgendaList({ items, from, to, onOpenItem, emptyState = NOTHING_SCHEDULED }: AgendaListProps) {
   const byDay = new Map<string, CalendarItem[]>();
   items.forEach((item) =>
     itemDays(item)
@@ -23,14 +34,7 @@ export function AgendaList({ items, from, to, onOpenItem }: AgendaListProps) {
   );
   const days = [...byDay.keys()].sort();
 
-  if (!days.length)
-    return (
-      <EmptyState
-        icon={<CalendarDays />}
-        title="Nothing scheduled"
-        description="Events and task deadlines show up here."
-      />
-    );
+  if (!days.length) return <EmptyState icon={<CalendarDays />} {...emptyState} />;
 
   return (
     <div className="flex flex-col gap-4">

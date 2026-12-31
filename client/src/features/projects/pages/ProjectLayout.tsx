@@ -36,6 +36,7 @@ import { ProjectLinks } from '../components/ProjectLinks';
 import { ProjectSwitcher } from '../components/ProjectSwitcher';
 import { ProjectTabsBar } from '../components/ProjectTabsBar';
 import { useProjectPermissions } from '../useProjectPermissions';
+import { useSpaceColors } from '../useSpaceColors';
 
 const TABS = {
   software: [
@@ -76,6 +77,7 @@ export function ProjectLayout() {
   const mainHousehold = useSetMainHousehold();
   const archive = useArchiveProject(key);
   const permissions = useProjectPermissions(project.data);
+  useSpaceColors(project.data?.kind === 'household' ? 'household' : null);
 
   if (project.isPending)
     return (

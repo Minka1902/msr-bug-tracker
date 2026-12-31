@@ -9,32 +9,36 @@ const THEMES = [
   { style: 'clean', mode: 'dark' },
 ] as const;
 
-test('has no WCAG 2 A/AA violations in any theme', async ({ page }) => {
-  test.setTimeout(240_000);
-  await signUp(page, 'Axe Auditor');
-  await apiPost(page, '/demo', { size: 'small', seed: 7 });
-  const { projects } = await apiGet<{
-    projects: { key: string; kind: string; isArchived: boolean; isOwner: boolean }[];
-  }>(page, '/projects');
-  const key = projects.find(
-    (project) => !project.isArchived && project.isOwner && project.kind === 'software',
-  )!.key;
-  const home = projects.find((project) => project.kind === 'household')!.key;
-  const pages = [
-    '/',
-    '/my-tasks',
-    '/projects',
-    `/p/${key}/board`,
-    `/p/${key}/list`,
-    `/p/${key}/1`,
-    '/calendar',
-    `/p/${home}/home`,
-    `/p/${home}/shopping`,
-    '/settings/calendars',
-    '/settings/security',
-  ];
+for (const theme of THEMES)
+  test(`has no WCAG 2 A/AA violations in ${theme.style} ${theme.mode}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await signUp(page, `Axe ${theme.style} ${theme.mode}`);
+    await expect(() => apiPost(page, '/demo', { size: 'small', seed: 7 })).toPass();
+    const { projects } = await apiGet<{
+      projects: { key: string; kind: string; isArchived: boolean; isOwner: boolean }[];
+    }>(page, '/projects');
+    const key = projects.find(
+      (project) => !project.isArchived && project.isOwner && project.kind === 'software',
+    )!.key;
+    const home = projects.find((project) => project.kind === 'household')!.key;
+    const pages = [
+      '/',
+      '/my-tasks',
+      '/projects',
+      `/p/${key}/board`,
+      `/p/${key}/list`,
+      `/p/${key}/1`,
+      '/calendar',
+      `/p/${home}/home`,
+      `/p/${home}/board`,
+      `/p/${home}/shopping`,
+      `/p/${home}/places`,
+      `/p/${home}/calendar`,
+      `/p/${home}/settings/general`,
+      '/settings/calendars',
+      '/settings/security',
+    ];
 
-  for (const theme of THEMES) {
     await apiPatch(page, '/me', { preferences: { ...theme, nav: 'sidebar' } });
     for (const path of pages) {
       await page.goto(path);
@@ -47,7 +51,6 @@ test('has no WCAG 2 A/AA violations in any theme', async ({ page }) => {
             .slice(0, 3)
             .join(', ')}`,
       );
-      expect(summary, `${theme.style}-${theme.mode} ${path}`).toEqual([]);
+      expect.soft(summary, path).toEqual([]);
     }
-  }
-});
+  });

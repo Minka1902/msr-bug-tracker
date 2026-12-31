@@ -6,6 +6,7 @@ import { AvatarGroup } from '../../../components/ui/AvatarGroup';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { cn } from '../../../lib/cn';
 import { itemEnd, itemStart } from '../../calendar/calendarDates';
+import { HOUSEHOLD_COPY } from '../copy';
 
 interface UpcomingAppointmentsProps {
   items: CalendarItem[];
@@ -15,14 +16,7 @@ interface UpcomingAppointmentsProps {
 
 export function UpcomingAppointments({ items, onOpen, className }: UpcomingAppointmentsProps) {
   if (!items.length)
-    return (
-      <EmptyState
-        compact
-        icon={<CalendarClock />}
-        title="No appointments soon"
-        description="Doctor, school or vet visits show up here."
-      />
-    );
+    return <EmptyState compact icon={<CalendarClock />} {...HOUSEHOLD_COPY.noAppointments} />;
 
   return (
     <ul className={cn('flex flex-col gap-1', className)}>

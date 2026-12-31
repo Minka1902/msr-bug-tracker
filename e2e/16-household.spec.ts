@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { apiGet, apiPost, createProject, createTask, isoDay, signUp } from './helpers';
+import {
+  apiGet,
+  apiPatch,
+  apiPost,
+  createProject,
+  createTask,
+  isoDay,
+  projectStatuses,
+  signUp,
+} from './helpers';
 
 test('a child can only finish their own chores, and everyone can use the shopping list', async ({
   page,
@@ -195,4 +204,54 @@ test('a parent sets the town and the family sees its weather', async ({ page, br
   await weather.getByRole('button', { name: 'Change town' }).click();
   await page.getByRole('button', { name: 'Stop showing the weather' }).click();
   await expect(page.getByRole('button', { name: 'Set your town' })).toBeVisible();
+});
+
+test('a household is warm: its own colors, a thank-you, and confetti for the last chore', async ({
+  page,
+}) => {
+  await signUp(page, 'Tara Thanks');
+  const web = await createProject(page, 'Plain Site');
+  const home = await createProject(page, 'Warm Home', undefined, 'household');
+  for (const title of ['Feed the fish', 'Water the plants'])
+    await createTask(page, home.key, { title, type: 'chore', dueDate: isoDay() });
+  const accent = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--c-accent'));
+  const statusBar = () => page.locator('meta[name="theme-color"]').getAttribute('content');
+
+  await page.goto(`/p/${web.key}/overview`);
+  await expect(page.getByRole('heading', { name: 'Plain Site' })).toBeVisible();
+  const plain = { accent: await accent(), statusBar: await statusBar() };
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Warm Home' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Mark Feed the fish as done' })).toBeVisible();
+  expect(await accent()).not.toBe(plain.accent);
+  expect(await statusBar()).not.toBe(plain.statusBar);
+
+  const party = page.getByTestId('celebration');
+  await page.getByRole('checkbox', { name: 'Mark Feed the fish as done' }).click();
+  await expect(page.getByText('Thank you, Tara! "Feed the fish" is done.')).toBeVisible();
+  await expect(party).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Mark Water the plants as done' }).click();
+  await expect(page.getByText('Nothing left for today')).toBeVisible();
+  await expect(party).toBeAttached();
+
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Water the plants' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect(page.getByRole('checkbox', { name: 'Mark Water the plants as done' })).toBeVisible();
+  await expect(party).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole('checkbox', { name: 'Mark Water the plants as done' }).waitFor();
+  const { task } = await apiGet<{ task: { id: string } }>(page, `/tasks/by-identifier/${home.key}-2`);
+  const done = (await projectStatuses(page, home.key)).find((status) => status.category === 'done')!;
+  await apiPatch(page, `/tasks/${task.id}`, { statusId: done.id });
+  await page.reload();
+  await expect(page.getByText('Nothing left for today')).toBeVisible();
+  await expect(party).toHaveCount(0);
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Plain Site' }).click();
+  await expect(page.getByRole('heading', { name: 'Plain Site' })).toBeVisible();
+  expect({ accent: await accent(), statusBar: await statusBar() }).toEqual(plain);
 });

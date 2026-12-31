@@ -10,25 +10,24 @@ import { TaskQuickActions } from './TaskQuickActions';
 interface TaskSwipeRowProps {
   task: TaskCard;
   children: ReactNode;
+  onDone?: (task: TaskCard, undo: () => void) => void;
   className?: string;
 }
 
-export function TaskSwipeRow({ task, children, className }: TaskSwipeRowProps) {
+const confirmDone = (task: TaskCard, undo: () => void) => {
+  toast.success(`${task.identifier} done`, { action: { label: 'Undo', onClick: undo } });
+};
+
+export function TaskSwipeRow({ task, children, onDone = confirmDone, className }: TaskSwipeRowProps) {
+  const onError = (error: Error) => toast.error(errorMessage(error));
+
   const complete = () =>
-    bulkUpdate.mutate(
-      { ids: [task.id], patch: { statusCategory: 'done' } },
-      {
-        onSuccess: () =>
-          toast.success(`${task.identifier} done`, { action: { label: 'Undo', onClick: reopen } }),
-        onError: (error) => toast.error(errorMessage(error)),
-      },
-    );
+    bulkUpdate
+      .mutateAsync({ ids: [task.id], patch: { statusCategory: 'done' } })
+      .then(() => onDone(task, reopen), onError);
 
   const reopen = () =>
-    reopenTask.mutate(task.id, {
-      onSuccess: () => toast.success(`${task.identifier} reopened`),
-      onError: (error) => toast.error(errorMessage(error)),
-    });
+    reopenTask.mutateAsync(task.id).then(() => toast.success(`${task.identifier} reopened`), onError);
 
   const bulkUpdate = useBulkUpdate(task.projectKey);
   const reopenTask = useReopenTask();
