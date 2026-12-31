@@ -1,5 +1,5 @@
 import type { Node, Slice } from '@tiptap/pm/model';
-import type { EditorState } from '@tiptap/pm/state';
+import { NodeSelection, Selection, type EditorState } from '@tiptap/pm/state';
 
 export interface CopiedImage {
   src: string;
@@ -49,4 +49,10 @@ export const swapImages = (state: EditorState, images: CopiedImage[]) => {
     else tr.replaceWith(at, at + node.nodeSize, linkTo(node));
   });
   return tr;
+};
+
+/** A pasted image stays selected, so the next paste or key would replace it. Moves the cursor to the text after it. */
+export const leaveImage = ({ selection, tr }: EditorState) => {
+  const next = selection instanceof NodeSelection && Selection.findFrom(selection.$to, 1, true);
+  return next ? tr.setSelection(next) : tr;
 };

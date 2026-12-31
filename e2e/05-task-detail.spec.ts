@@ -184,6 +184,32 @@ test('photos inside pasted web content are saved with the card, or become a link
   await expectLoaded(description.locator('img'));
 });
 
+test('pasting or typing after a photo adds to it instead of replacing it', async ({ page }) => {
+  await signUp(page, 'Photo Stacker');
+  const { key } = await createProject(page, 'Stack');
+  const task = await createTask(page, key, { title: 'Two photos' });
+  await page.goto(`/p/${key}/${task.number}`);
+  const editor = page
+    .getByRole('region', { name: 'Description' })
+    .getByRole('textbox', { name: 'Description' });
+  const web = `<p>From the web</p><img src="data:image/png;base64,${SCREENSHOT}">`;
+  await editor.click();
+  for (const [index, paste] of [pasteScreenshot, pasteScreenshot, pasteHtml, pasteHtml].entries()) {
+    await paste(editor, web);
+    await expect(editor.locator('img[src^="/api/attachments/"]')).toHaveCount(index + 1);
+  }
+  await page.keyboard.type('The end');
+  await page.keyboard.press('Tab');
+
+  const file = String.raw`\(\/api\/attachments\/[\w-]+\)\s+`;
+  await expect
+    .poll(
+      async () =>
+        (await apiGet<{ task: { description: string } }>(page, `/tasks/${task.id}`)).task.description,
+    )
+    .toMatch(new RegExp(String.raw`^(!\[shot\.png\]${file}){2}(From the web\s+!\[\]${file}){2}The end\s*$`));
+});
+
 test('downloads all attachments, the selected ones, or one', async ({ page }) => {
   await signUp(page, 'File Collector');
   const { key } = await createProject(page, 'Files');

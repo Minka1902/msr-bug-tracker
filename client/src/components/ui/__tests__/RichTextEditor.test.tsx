@@ -129,6 +129,33 @@ describe('RichTextEditor', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledExactlyOnceWith(`Look\n\n![Lamp](${SHOT.url})\n\n`));
   });
 
+  it('keeps every photo when the editor closed while several were on their way', async () => {
+    const onSave = vi.fn();
+    const finish: ((files: UploadedFile[]) => void)[] = [];
+    const { container, unmount } = render(
+      <RichTextEditor
+        value=""
+        onSave={onSave}
+        onUpload={() => new Promise((resolve) => finish.push(resolve))}
+        aria-label="Description"
+      />,
+    );
+    await pasteHtml(container, '<p>One</p><img src="https://shop.example/a.png" alt="Lamp">');
+    await pasteHtml(container, '<p>Two</p><img src="https://shop.example/b.png" alt="Chair">');
+    await pasteImage(container);
+    await waitFor(() => expect(finish).toHaveLength(3));
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    for (const [index, resolve] of finish.entries()) {
+      resolve([{ ...SHOT, url: `/api/attachments/f${index}` }]);
+      await new Promise((settled) => setTimeout(settled, 10));
+    }
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    const saved = onSave.mock.lastCall![0];
+    [0, 1, 2].forEach((index) => expect(saved).toContain(`](/api/attachments/f${index})`));
+    expect(saved).not.toContain('shop.example');
+  });
+
   it('does not save when it closes without an edit', async () => {
     const onSave = vi.fn();
     const { container, unmount } = render(

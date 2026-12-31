@@ -21,7 +21,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { outsideImages, swapImages, toUploadSource } from './editorImages';
+import { leaveImage, outsideImages, swapImages, toUploadSource, type CopiedImage } from './editorImages';
 
 export interface UploadedFile {
   url: string;
@@ -179,7 +179,9 @@ export function RichTextEditor({
     try {
       const uploaded = await uploadRef.current(files);
       if (editor.isDestroyed) {
-        persist([lastSaved.current, ...uploaded.map(fileMarkdown)].filter(Boolean).join('\n\n'));
+        const files = uploaded.map(fileMarkdown);
+        lateFiles.current.push(...files);
+        if (!copying.current) persist([lastSaved.current, ...files].filter(Boolean).join('\n\n'));
         return true;
       }
       const content = uploaded.map((file) =>
@@ -194,6 +196,7 @@ export function RichTextEditor({
       );
       if (position === undefined) editor.chain().focus().insertContent(content).run();
       else editor.chain().focus().insertContentAt(position, content).run();
+      editor.view.dispatch(leaveImage(editor.state));
       save(editor);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -217,17 +220,20 @@ export function RichTextEditor({
       ),
     );
     copying.current -= 1;
-    const swap = swapImages(editor.state, images);
-    if (editor.isDestroyed) {
-      persist(editor.markdown!.serialize(swap.doc.toJSON()));
-      return;
-    }
-    editor.view.dispatch(swap);
-    save(editor);
+    copied.current.push(...images);
+    const swap = swapImages(editor.state, copied.current);
+    if (!editor.isDestroyed) editor.view.dispatch(swap);
+    if (copying.current) return;
+    copied.current = [];
+    if (editor.isDestroyed)
+      persist([editor.markdown!.serialize(swap.doc.toJSON()), ...lateFiles.current].join('\n\n'));
+    else save(editor);
   };
 
   const uploadRef = useRef(onUpload);
   const copying = useRef(0);
+  const copied = useRef<CopiedImage[]>([]);
+  const lateFiles = useRef<string[]>([]);
   const editableRef = useRef(editable);
   const callbacks = useRef({ onChange, onSave, onSubmit });
   const lastSaved = useRef(value);
@@ -256,11 +262,14 @@ export function RichTextEditor({
             }
           : { role: 'none' }),
       }),
-      handlePaste: (_view, event, slice) => {
+      handlePaste: (view, event, slice) => {
         const files = [...(event.clipboardData?.files ?? [])];
         if (!uploadRef.current) return false;
         if (!files.length) {
-          queueMicrotask(() => copyImages(editorRef.current!, outsideImages(slice)));
+          queueMicrotask(() => {
+            view.dispatch(leaveImage(view.state));
+            void copyImages(editorRef.current!, outsideImages(slice));
+          });
           return false;
         }
         void insertFiles(editorRef.current!, files);
