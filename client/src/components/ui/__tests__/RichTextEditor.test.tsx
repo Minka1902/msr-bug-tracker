@@ -1,6 +1,6 @@
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { RichTextEditor, type UploadedFile } from '../RichTextEditor';
+import { RichTextEditor, type UploadedFile, type UploadSource } from '../RichTextEditor';
 
 const SHOT: UploadedFile = { url: '/api/attachments/f1', name: 'shot [1].png', mime: 'image/png' };
 
@@ -9,6 +9,17 @@ const pasteImage = async (container: HTMLElement) => {
   const file = new File(['png'], 'shot.png', { type: 'image/png' });
   fireEvent.paste(container.querySelector('.ProseMirror')!, {
     clipboardData: { files: [file], types: ['Files'], getData: () => '' },
+  });
+};
+
+const pasteHtml = async (container: HTMLElement, html: string) => {
+  await waitFor(() => expect(container.querySelector('.ProseMirror')).not.toBeNull());
+  fireEvent.paste(container.querySelector('.ProseMirror')!, {
+    clipboardData: {
+      files: [],
+      types: ['text/html'],
+      getData: (type: string) => (type === 'text/html' ? html : ''),
+    },
   });
 };
 
@@ -68,6 +79,54 @@ describe('RichTextEditor', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     finish([SHOT]);
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(`Steps\n\n![shot 1.png](${SHOT.url})`));
+  });
+
+  it('copies images inside pasted web content, and links to one that cannot be copied', async () => {
+    const onSave = vi.fn();
+    const onUpload = vi.fn(async ([source]: UploadSource[]) => {
+      if (source === 'https://shop.example/gone.png') throw new Error('Gone');
+      return [SHOT];
+    });
+    const { container } = render(
+      <RichTextEditor value="" onSave={onSave} onUpload={onUpload} aria-label="Description" />,
+    );
+    await pasteHtml(
+      container,
+      `<p>Look</p><img src="https://shop.example/a.png" alt="Lamp"><p>and</p>
+       <img src="data:image/png;base64,cG5n"><img src="https://shop.example/gone.png" alt="Gone lamp">`,
+    );
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        `Look\n\n![Lamp](${SHOT.url})\n\nand\n\n![](${SHOT.url})\n\n[Gone lamp](https://shop.example/gone.png)\n\n`,
+      ),
+    );
+    const sources = onUpload.mock.calls.map(([[source]]) => source);
+    expect(sources).toEqual([
+      'https://shop.example/a.png',
+      expect.any(File),
+      'https://shop.example/gone.png',
+    ]);
+    expect(sources[1]).toMatchObject({ name: 'image.png', type: 'image/png', size: 3 });
+  });
+
+  it('saves pasted web content once its images are copied, even if the editor closed first', async () => {
+    const onSave = vi.fn();
+    let finish!: (files: UploadedFile[]) => void;
+    const { container, unmount } = render(
+      <RichTextEditor
+        value=""
+        onSave={onSave}
+        onUpload={() => new Promise((resolve) => (finish = resolve))}
+        aria-label="Description"
+      />,
+    );
+    await pasteHtml(container, '<p>Look</p><img src="https://shop.example/a.png" alt="Lamp">');
+    await waitFor(() => expect(finish).toBeDefined());
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSave).not.toHaveBeenCalled();
+    finish([SHOT]);
+    await waitFor(() => expect(onSave).toHaveBeenCalledExactlyOnceWith(`Look\n\n![Lamp](${SHOT.url})\n\n`));
   });
 
   it('does not save when it closes without an edit', async () => {

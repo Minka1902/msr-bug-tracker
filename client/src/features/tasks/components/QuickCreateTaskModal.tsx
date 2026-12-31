@@ -19,7 +19,7 @@ import { errorMessage } from '../../../lib/api';
 import { useConflictGuard } from '../../calendar/useConflictGuard';
 import { useProject, useProjects } from '../../projects/api';
 import { useCreateTask } from '../api';
-import { uploadFiles } from '../collabApi';
+import { useEditorUploads } from '../hooks/useEditorUploads';
 import { TypeIcon, typeLabel } from '../taskMeta';
 import { useTaskPeek } from '../useTaskPeek';
 import type { QuickCreateDefaults } from '../../../context/shellContext';
@@ -46,7 +46,7 @@ export function QuickCreateTaskModal({ open, defaults, onOpenChange }: QuickCrea
   const reset = (keepFields: boolean) => {
     setTitle('');
     setDescription('');
-    setAttachmentIds([]);
+    uploads.reset();
     setEditorVersion((version) => version + 1);
     if (!keepFields)
       setFields((current) => taskCreateValues(current.type, { cardTypeId: current.cardTypeId }));
@@ -60,7 +60,7 @@ export function QuickCreateTaskModal({ open, defaults, onOpenChange }: QuickCrea
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!title.trim() || !projectKey) return;
+    if (!title.trim() || !projectKey || uploads.uploading) return;
     if (fields.dueDate && !(await guard({ userIds: [fields.assigneeId ?? user.id], date: fields.dueDate })))
       return;
     create.mutate(
@@ -78,7 +78,7 @@ export function QuickCreateTaskModal({ open, defaults, onOpenChange }: QuickCrea
         carryOver: fields.carryOver ?? undefined,
         labelIds: fields.labelIds,
         severity: type === 'bug' ? fields.severity : null,
-        attachmentIds,
+        attachmentIds: uploads.attachmentIds,
       },
       {
         onSuccess: (task) => {
@@ -91,12 +91,6 @@ export function QuickCreateTaskModal({ open, defaults, onOpenChange }: QuickCrea
         },
       },
     );
-  };
-
-  const upload = async (files: File[]) => {
-    const uploaded = await uploadFiles(files);
-    setAttachmentIds((current) => [...current, ...uploaded.map((file) => file.id)]);
-    return uploaded;
   };
 
   const patchFields = (patch: Partial<TaskCreateValues>) =>
@@ -120,7 +114,7 @@ export function QuickCreateTaskModal({ open, defaults, onOpenChange }: QuickCrea
   const project = useProject(projectKey ?? '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  const uploads = useEditorUploads();
   const [editorVersion, setEditorVersion] = useState(0);
   const [fields, setFields] = useState<TaskCreateValues>(() => taskCreateValues('task', presets));
   const [createMore, setCreateMore] = useState(false);
@@ -158,10 +152,10 @@ export function QuickCreateTaskModal({ open, defaults, onOpenChange }: QuickCrea
           <Button
             type="submit"
             form="quick-create"
-            loading={create.isPending}
+            loading={create.isPending || uploads.uploading}
             disabled={!title.trim() || !projectKey}
           >
-            Create {noun}
+            {uploads.uploading ? 'Uploading…' : `Create ${noun}`}
           </Button>
         </>
       }
@@ -226,7 +220,7 @@ export function QuickCreateTaskModal({ open, defaults, onOpenChange }: QuickCrea
           aria-label="Description"
           value=""
           onChange={setDescription}
-          onUpload={can(mask, 'attachment.upload') ? upload : undefined}
+          onUpload={can(mask, 'attachment.upload') ? uploads.upload : undefined}
           placeholder={
             type === 'bug'
               ? 'Steps to reproduce, expected vs actual… paste screenshots here'

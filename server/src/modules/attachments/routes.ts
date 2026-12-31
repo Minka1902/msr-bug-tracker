@@ -1,8 +1,10 @@
 import { Router, type Request } from 'express';
 import { can } from '@msr/shared/permissions';
+import { attachmentFromUrlSchema } from '@msr/shared/schemas/attachment';
 import { config } from '../../config';
+import { fetchImage } from '../../lib/fetchImage';
 import { badRequest, forbidden, notFound } from '../../lib/httpError';
-import { ATTACHMENT_TYPES, storeUploads, uploadFiles } from '../../lib/upload';
+import { ATTACHMENT_TYPES, IMAGE_TYPES, storeUploads, uploadFiles } from '../../lib/upload';
 import type { RateLimits } from '../../middleware/rateLimits';
 import { assertCanWrite, assertWritable } from '../projects/access';
 import { loadTaskAccess } from '../tasks/access';
@@ -13,18 +15,37 @@ import { deleteAttachment, getAttachment, listAttachments, saveAttachments } fro
 
 const MAX_FILES = 10;
 
+const folder = () => `attachments/${new Date().toISOString().slice(0, 7)}`;
+
 const receive = async (req: Request) => {
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   if (!files.length) throw badRequest('Choose at least one file');
-  return storeUploads(files, ATTACHMENT_TYPES, `attachments/${new Date().toISOString().slice(0, 7)}`);
+  return storeUploads(files, ATTACHMENT_TYPES, folder());
 };
 
-export const createAttachmentsRouter = () => {
+export const createAttachmentsRouter = (limits: RateLimits) => {
   const router = Router();
   const upload = uploadFiles('files', config.maxUploadBytes, MAX_FILES);
 
   router.post('/attachments', upload, async (req, res) => {
     res.status(201).json({ attachments: await saveAttachments(await receive(req), req.user!.id, null) });
+  });
+
+  router.post('/attachments/from-url', limits.imageCopies, async (req, res) => {
+    const { url, taskId } = attachmentFromUrlSchema.parse(req.body);
+    if (taskId) {
+      const access = await loadTaskAccess(taskId, req.user!.id);
+      if (!access) throw notFound('Task not found');
+      assertCanWrite(access.project, 'attachment.upload');
+    }
+    const file = await fetchImage(url, config.maxUploadBytes);
+    const [stored] = await storeUploads([file], IMAGE_TYPES, folder());
+    const [attachment] = await saveAttachments(
+      [{ ...stored!, name: file.originalname.slice(0, 255) }],
+      req.user!.id,
+      taskId ?? null,
+    );
+    res.status(201).json({ attachment });
   });
 
   router.post('/tasks/:taskId/attachments', async (req, res, next) => {

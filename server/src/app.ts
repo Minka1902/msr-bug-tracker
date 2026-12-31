@@ -107,7 +107,7 @@ export const createApp = ({
   api.use('/shop', createShopRouter(limits));
   api.use('/planner', createPlannerRouter(limits));
   api.use('/projects', createProjectsRouter());
-  api.use(createAttachmentsRouter());
+  api.use(createAttachmentsRouter(limits));
   api.use(createCommentsRouter());
   api.use(createChecklistRouter());
   api.use(createRelationsRouter());

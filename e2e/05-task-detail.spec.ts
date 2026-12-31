@@ -1,8 +1,41 @@
 import fs from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { apiGet, createProject, createTask, signUp } from './helpers';
 
 const SCREENSHOT = fs.readFileSync('server/test/fixtures/red.png').toString('base64');
+
+const pasteScreenshot = (editor: Locator) =>
+  editor.evaluate((element, base64) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], 'shot.png'));
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  }, SCREENSHOT);
+
+const pasteHtml = (editor: Locator, html: string) =>
+  editor.evaluate((element, content) => {
+    const data = new DataTransfer();
+    data.setData('text/html', content);
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  }, html);
+
+const holdUploads = async (page: Page) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/attachments', async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+};
+
+const expectLoaded = async (image: Locator) => {
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+};
 
 test('manages description, comments, attachments, subtasks and checklist', async ({ page }) => {
   await signUp(page, 'Detail Editor');
@@ -80,13 +113,7 @@ test('keeps an image pasted into the description, even when the task is closed r
 
   const description = page.getByRole('textbox', { name: 'Description' });
   await description.click();
-  await description.evaluate((element, base64) => {
-    const data = new DataTransfer();
-    data.items.add(new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], 'shot.png'));
-    element.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-    );
-  }, SCREENSHOT);
+  await pasteScreenshot(description);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('textbox', { name: 'Description' })).toHaveCount(0);
   releaseUpload();
@@ -99,6 +126,60 @@ test('keeps an image pasted into the description, even when the task is closed r
     .toMatch(/^!\[shot\.png\]\(\/api\/attachments\/[\w-]+\)/);
   await page.goto(`/p/${key}/${task.number}`);
   const image = page.getByRole('region', { name: 'Description' }).locator('img');
-  await expect(image).toBeVisible();
-  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expectLoaded(image);
+});
+
+test('a new task and a comment wait for their photo before they are saved', async ({ page }) => {
+  await signUp(page, 'Slow Upload');
+  const { key } = await createProject(page, 'Slow');
+  await page.goto(`/p/${key}/list`);
+  await page.getByRole('button', { name: 'New task' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Broken lamp');
+  const releaseTask = await holdUploads(page);
+  await pasteScreenshot(dialog.getByRole('textbox', { name: 'Description' }));
+  await expect(dialog.getByRole('button', { name: 'Uploading…' })).toBeDisabled();
+  await dialog.getByLabel('Title').press('Enter');
+  releaseTask();
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto(`/p/${key}/1`);
+  await expectLoaded(page.getByRole('region', { name: 'Description' }).locator('img'));
+  await expect(page.getByRole('region', { name: 'Attachments' }).getByText('shot.png')).toBeVisible();
+
+  const releaseComment = await holdUploads(page);
+  const comment = page.getByRole('textbox', { name: 'Comment' });
+  await pasteScreenshot(comment);
+  await expect(page.getByRole('button', { name: 'Uploading…' })).toBeDisabled();
+  await comment.press('Control+Enter');
+  releaseComment();
+  await expect(comment.locator('img')).toBeVisible();
+  await comment.press('Control+Enter');
+  await expect(comment.locator('img')).toHaveCount(0);
+  await page.reload();
+  await expectLoaded(page.locator('.rich-text').getByRole('img', { name: 'shot.png' }).nth(1));
+});
+
+test('photos inside pasted web content are saved with the card, or become a link', async ({ page }) => {
+  await signUp(page, 'Web Paster');
+  const { key } = await createProject(page, 'Web');
+  const task = await createTask(page, key, { title: 'Pasted' });
+  await page.goto(`/p/${key}/${task.number}`);
+  const description = page.getByRole('region', { name: 'Description' });
+  const editor = description.getByRole('textbox', { name: 'Description' });
+  await editor.click();
+  await pasteHtml(
+    editor,
+    `<p>Lamp</p><img src="data:image/png;base64,${SCREENSHOT}"><img src="https://127.0.0.1/x.png" alt="Old photo">`,
+  );
+  await expect(description.getByRole('link', { name: 'Old photo' })).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await apiGet<{ task: { description: string } }>(page, `/tasks/${task.id}`)).task.description,
+    )
+    .toMatch(/^Lamp\n\n!\[\]\(\/api\/attachments\/[\w-]+\)\n\n\[Old photo\]/);
+  await page.reload();
+  await expectLoaded(description.locator('img'));
 });
