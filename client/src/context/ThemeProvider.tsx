@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { readLocal, writeLocal } from '../lib/localStore';
+import { syncThemeColor } from '../lib/themeColor';
 import { DEFAULT_THEME, ThemeContext, type ThemeListener, type ThemePrefs } from './themeContext';
 
 const STORAGE_KEY = 'msr-theme';
@@ -49,8 +50,7 @@ export function ThemeProvider({ children, initial }: ThemeProviderProps) {
     root.dataset.nav = prefs.nav;
     root.dataset.hand = prefs.hand;
     root.dataset.touch = prefs.touch;
-    const themeColor = getComputedStyle(root).getPropertyValue('--theme-color').trim();
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
+    syncThemeColor();
   }, [prefs.style, prefs.nav, prefs.hand, prefs.touch, resolvedMode]);
 
   return <ThemeContext value={{ ...prefs, resolvedMode, setTheme, subscribe }}>{children}</ThemeContext>;

@@ -185,6 +185,76 @@
   --theme-color: #111317;
 }
 
+[data-space='household'][data-mode='light'][data-style] {
+  --c-page: #f6ecdf;
+  --c-app: #fdf8f1;
+  --c-surface: #fffdfa;
+  --c-surface-raised: #fffdfa;
+  --c-surface-muted: #f7efe4;
+  --c-surface-glass: #fffdfa;
+  --c-surface-inverted: #2b2118;
+  --c-text-inverted: #f8efe4;
+  --c-border: #eadfce;
+  --c-border-strong: #d8c7ae;
+  --c-text: #2b2118;
+  --c-text-muted: #6b5b4b;
+  --c-text-subtle: #75644f;
+  --c-chip-mix: 50%;
+  --c-tint-mix: 54%;
+  --c-status-mix: 54%;
+  --c-accent: #b4532a;
+  --c-accent-hover: #9c4522;
+  --c-accent-text: #97411f;
+  --c-accent-soft: #fbe9de;
+  --c-accent-contrast: #ffffff;
+  --c-nav-active-text: #ffffff;
+  --c-ring: rgb(180 83 42 / 0.4);
+  --c-overlay: rgb(43 33 24 / 0.4);
+  --tone-accent: #b4532a;
+  --theme-color: #fdf8f1;
+}
+
+[data-space='household'][data-mode='dark'][data-style] {
+  --c-page: #140f0c;
+  --c-app: #1a1410;
+  --c-surface: #241c16;
+  --c-surface-raised: #2b221b;
+  --c-surface-muted: #1f1813;
+  --c-surface-glass: #241c16;
+  --c-surface-inverted: #f5ebe0;
+  --c-text-inverted: #2b2118;
+  --c-border: #3a2e24;
+  --c-border-strong: #544233;
+  --c-text: #f5ebe0;
+  --c-text-muted: #c2ae9a;
+  --c-text-subtle: #a3907d;
+  --c-accent: #b9562c;
+  --c-accent-hover: #a94d26;
+  --c-accent-text: #f2a47f;
+  --c-accent-soft: rgb(232 135 90 / 0.16);
+  --c-accent-contrast: #ffffff;
+  --c-nav-active-text: #ffffff;
+  --c-ring: rgb(242 164 127 / 0.5);
+  --c-overlay: rgb(12 8 5 / 0.65);
+  --tone-accent: #f2a47f;
+  --theme-color: #1a1410;
+}
+
+[data-space='household'][data-style='aurora'][data-mode='light'] {
+  --c-page: linear-gradient(150deg, #f6c58f 0%, #dd7f52 52%, #a4482a 100%);
+  --c-surface-glass: rgb(255 253 250 / 0.78);
+  --sh-card: 0 1px 2px rgb(43 33 24 / 0.04), 0 10px 28px -14px rgb(120 66 32 / 0.24);
+  --sh-pop: 0 18px 50px -12px rgb(99 56 30 / 0.35);
+  --theme-color: #b4532a;
+}
+
+[data-space='household'][data-style='aurora'][data-mode='dark'] {
+  --c-page:
+    radial-gradient(1100px 600px at 0% 0%, rgb(246 178 110 / 0.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 100%, rgb(196 88 46 / 0.24), transparent 60%), #120d0a;
+  --c-surface-glass: rgb(36 28 22 / 0.72);
+}
+
 :root {
   --tap: 44px;
 }

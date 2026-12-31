@@ -14,13 +14,17 @@ interface ChoreCheckRowProps {
   task: TaskCard;
   project: ProjectDetail;
   onOpen: (task: TaskCard) => void;
+  onDone?: (task: TaskCard, undo: () => void) => void;
   className?: string;
 }
 
-export function ChoreCheckRow({ task, project, onOpen, className }: ChoreCheckRowProps) {
+export function ChoreCheckRow({ task, project, onOpen, onDone, className }: ChoreCheckRowProps) {
+  const onError = (error: Error) => toast.error(errorMessage(error));
+
+  const undo = () => reopen.mutateAsync(task.id).catch(onError);
+
   const toggle = (checked: boolean) => {
-    const onError = (error: Error) => toast.error(errorMessage(error));
-    if (!checked) return reopen.mutate(task.id, { onError });
+    if (!checked) return undo();
     const done = project.statuses.find(
       (status) => status.workflow === workflowOf(task.type) && status.category === 'done',
     );
@@ -31,10 +35,7 @@ export function ChoreCheckRow({ task, project, onOpen, className }: ChoreCheckRo
           patch: { statusId: done.id },
           optimistic: { statusId: done.id, statusCategory: 'done' },
         })
-        .then(
-          () => task.recurrence && toast.success(`Nice! The next "${task.title}" is on the list`),
-          onError,
-        );
+        .then(() => onDone?.(task, undo), onError);
   };
 
   const permissions = useProjectPermissions(project);

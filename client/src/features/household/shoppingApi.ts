@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { CreateItemInput, UpdateItemInput } from '@msr/shared/schemas/shopping';
 import type { ShoppingList } from '@msr/shared/types';
 import { api } from '../../lib/api';
 
-const REFRESH_MS = 10_000;
+const FALLBACK_REFRESH_MS = 60_000;
+const RECONNECT_MS = 5_000;
 
 export const shoppingKeys = {
   lists: (projectKey: string) => ['shopping', projectKey.toUpperCase()] as const,
@@ -11,13 +13,40 @@ export const shoppingKeys = {
 
 const listsPath = (projectKey: string) => `/projects/${projectKey}/lists`;
 
-export const useShoppingLists = (projectKey: string, live = true, enabled = true) =>
-  useQuery({
+/** Refetches the lists whenever anyone changes them, and after every reconnect. */
+const useLiveShopping = (projectKey: string, enabled: boolean) => {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const key = shoppingKeys.lists(projectKey);
+    let source: EventSource;
+    let retry: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      source = new EventSource(`/api${listsPath(projectKey)}/live`);
+      source.onmessage = () => {
+        if (!client.isMutating({ mutationKey: key })) void client.invalidateQueries({ queryKey: key });
+      };
+      source.onerror = () => {
+        if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, RECONNECT_MS);
+      };
+    };
+    connect();
+    return () => {
+      clearTimeout(retry);
+      source.close();
+    };
+  }, [client, projectKey, enabled]);
+};
+
+export const useShoppingLists = (projectKey: string, live = true, enabled = true) => {
+  useLiveShopping(projectKey, live && enabled);
+  return useQuery({
     queryKey: shoppingKeys.lists(projectKey),
     queryFn: () => api<{ lists: ShoppingList[] }>(listsPath(projectKey)).then((data) => data.lists),
-    refetchInterval: live ? REFRESH_MS : false,
+    refetchInterval: live ? FALLBACK_REFRESH_MS : false,
     enabled,
   });
+};
 
 const useListMutation = <TInput>(
   projectKey: string,
@@ -26,7 +55,9 @@ const useListMutation = <TInput>(
 ) => {
   const client = useQueryClient();
   const key = shoppingKeys.lists(projectKey);
+  const isLast = () => client.isMutating({ mutationKey: key }) === 1;
   return useMutation({
+    mutationKey: key,
     mutationFn: request,
     onMutate: async (input) => {
       if (!optimistic) return;
@@ -35,12 +66,13 @@ const useListMutation = <TInput>(
     },
     onSuccess: (list) =>
       list &&
+      isLast() &&
       client.setQueryData<ShoppingList[]>(key, (lists) =>
         lists?.some((item) => item.id === list.id)
           ? lists.map((item) => (item.id === list.id ? list : item))
           : [...(lists ?? []), list],
       ),
-    onSettled: () => client.invalidateQueries({ queryKey: key }),
+    onSettled: () => (isLast() ? client.invalidateQueries({ queryKey: key }) : undefined),
   });
 };
 

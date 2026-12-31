@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RelationType } from '@msr/shared/enums';
 import type { Attachment, ChecklistItem, Comment, TaskRelation } from '@msr/shared/types';
+import type { UploadSource } from '../../components/ui/RichTextEditor';
 import { api } from '../../lib/api';
 import { invalidateTaskData, taskKeys } from './api';
 
@@ -11,13 +12,30 @@ const keys = {
   relations: (taskId: string) => ['tasks', 'relations', taskId] as const,
 };
 
-export const uploadFiles = (files: File[], taskId?: string) => {
+const sendFiles = (files: File[], taskId?: string) => {
   const form = new FormData();
   files.forEach((file) => form.append('files', file));
   return api<{ attachments: Attachment[] }>(taskId ? `/tasks/${taskId}/attachments` : '/attachments', {
     method: 'POST',
     body: form,
   }).then((data) => data.attachments);
+};
+
+const copyImage = (url: string, taskId?: string) =>
+  api<{ attachment: Attachment }>('/attachments/from-url', { method: 'POST', body: { url, taskId } }).then(
+    (data) => data.attachment,
+  );
+
+/** Uploads files, and copies images given by their web address. */
+export const uploadFiles = async (sources: UploadSource[], taskId?: string) => {
+  const files = sources.filter((source) => source instanceof File);
+  const urls = sources.filter((source) => typeof source === 'string');
+  return (
+    await Promise.all([
+      files.length ? sendFiles(files, taskId) : [],
+      ...urls.map((url) => copyImage(url, taskId)),
+    ])
+  ).flat();
 };
 
 const useTaskMutation = <TInput, TResult>(taskId: string, request: (input: TInput) => Promise<TResult>) => {
@@ -31,6 +49,10 @@ const useTaskMutation = <TInput, TResult>(taskId: string, request: (input: TInpu
       ]),
   });
 };
+
+/** Every file of the card, or only the chosen ones: a single file as itself, several as a zip. */
+export const attachmentsDownloadUrl = (taskId: string, ids?: string[]) =>
+  `/api/tasks/${taskId}/attachments/download${ids ? `?ids=${ids.join(',')}` : ''}`;
 
 export const useAttachments = (taskId: string) =>
   useQuery({

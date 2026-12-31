@@ -3,6 +3,7 @@ import type { Attachment } from '@msr/shared/types';
 import { query, queryOne, transaction, type Db } from '../../db/pool';
 import { removeStored } from '../../lib/storage';
 import type { StoredFile } from '../../lib/upload';
+import { UUID } from '../../lib/uuid';
 import { recordActivity } from '../tasks/activity';
 import { avatarUrl } from '../users/service';
 
@@ -104,13 +105,16 @@ export const toAttachment = (row: AttachmentRow): Attachment => ({
   purgedAt: row.purged_at?.toISOString() ?? null,
 });
 
-export const getAttachment = (id: string) =>
-  queryOne<AttachmentRow>(`${ATTACHMENT_SELECT} WHERE f.id = $1`, [id]);
+export const getAttachment = async (id: string) =>
+  UUID.test(id) ? queryOne<AttachmentRow>(`${ATTACHMENT_SELECT} WHERE f.id = $1`, [id]) : undefined;
 
-export const listAttachments = (taskId: string) =>
+export const listTaskFiles = (taskId: string) =>
   query<AttachmentRow>(`${ATTACHMENT_SELECT} WHERE f.task_id = $1 ORDER BY f.created_at, f.storage_key`, [
     taskId,
-  ]).then((rows) => rows.map(toAttachment));
+  ]);
+
+export const listAttachments = (taskId: string) =>
+  listTaskFiles(taskId).then((rows) => rows.map(toAttachment));
 
 const listByIds = (ids: string[], db?: Db) =>
   query<AttachmentRow>(

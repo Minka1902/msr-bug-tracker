@@ -43,7 +43,10 @@ export function AppearanceSettings() {
           ]}
         />
       </SettingsSection>
-      <SettingsSection title="Mode" description="System follows your device setting.">
+      <SettingsSection
+        title="Mode"
+        description="System follows your device setting. Your phone's keyboard always follows the phone's own dark mode."
+      >
         <ChoiceGroup
           label="Mode"
           value={mode}

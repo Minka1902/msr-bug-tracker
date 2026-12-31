@@ -1,5 +1,7 @@
 import { KanbanSquare, List } from 'lucide-react';
 import { useMemo } from 'react';
+import { Navigate } from 'react-router';
+import { workflowsFor } from '@msr/shared/modules';
 import { FilterBar } from '../../../components/ui/FilterBar';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { useLocalState } from '../../../hooks/useLocalState';
@@ -39,6 +41,9 @@ export function BugsPage() {
       ]}
     />
   );
+
+  if (!workflowsFor(project.module).includes('bug'))
+    return <Navigate to={`/p/${project.key}/board`} replace />;
 
   if (mode === 'list')
     return (

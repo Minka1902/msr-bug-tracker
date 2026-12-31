@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pool } from '../src/db/pool';
 import {
   agentFor,
@@ -9,6 +10,7 @@ import {
   registerUser,
   resetDb,
   setupTeam,
+  uploadFixtures,
 } from './helpers';
 import {
   ACCEPT,
@@ -375,5 +377,110 @@ describe('Connector tools', () => {
     });
     const item = calendar.data.items.find((entry: { title: string }) => entry.title === 'Parents evening');
     expect(item).toMatchObject({ startsAt: '2026-11-02T00:00:00.000Z', endsAt: '2026-11-04T00:00:00.000Z' });
+  });
+});
+
+describe('Connector files', () => {
+  const setupFiles = async () => {
+    const team = await setupTeam();
+    const task = await createTask(team.owner, team.project.key);
+    const [image, log] = await uploadFixtures(team.owner, task.id, 'red.png', 'notes.log');
+    const { tokens } = await connect(team.owner);
+    return { ...team, task, image: image!, log: log!, token: tokens.access_token };
+  };
+
+  const getFile = async (token: string, id: string) =>
+    (await rpc(token, 'tools/call', { name: 'get_attachment', arguments: { id } }).expect(200)).body
+      .result as {
+      isError?: boolean;
+      content: { type: string; text?: string; data?: string; mimeType?: string }[];
+    };
+
+  const linkOf = (content: { text?: string }[]) => {
+    const url = new URL(JSON.parse(content.find((block) => block.text?.startsWith('{'))!.text!).downloadUrl);
+    expect(url.origin).toBe(ORIGIN);
+    return url;
+  };
+
+  it('lists the files of a task and opens an image by id or by the link in the card text', async () => {
+    const { token, task, image, log } = await setupFiles();
+    const { data } = await call(token, 'fetch', { id: task.identifier });
+    expect(data.metadata.attachments).toEqual([
+      { id: image.id, name: 'red.png', mime: 'image/png', size: expect.any(Number), on: 'card' },
+      { id: log.id, name: 'notes.log', mime: 'text/plain', size: expect.any(Number), on: 'card' },
+    ]);
+    for (const id of [image.id, image.url, `![shot](${image.url})`]) {
+      const { content } = await getFile(token, id);
+      expect(content).toContainEqual({
+        type: 'image',
+        mimeType: 'image/png',
+        data: fs.readFileSync(`${import.meta.dirname}/fixtures/red.png`).toString('base64'),
+      });
+    }
+  });
+
+  it('returns the text of a log and keeps the project instructions around it', async () => {
+    const { owner, project, token, log } = await setupFiles();
+    await owner
+      .patch(`/api/projects/${project.key}`)
+      .send({ aiInstructions: { start: 'Read the logs', finish: '' } })
+      .expect(200);
+    const { content } = await getFile(token, log.id);
+    expect(content[0]!.text).toContain('Read the logs');
+    expect(content.at(-1)!.text).toBe(fs.readFileSync(`${import.meta.dirname}/fixtures/notes.log`, 'utf8'));
+  });
+
+  it('hides files from people outside the project and explains deleted ones', async () => {
+    const { token, image } = await setupFiles();
+    const outsider = agentFor();
+    await registerUser(outsider);
+    const { tokens } = await connect(outsider);
+    expect(await getFile(tokens.access_token, image.id)).toMatchObject({
+      isError: true,
+      content: [{ text: 'File not found' }],
+    });
+    expect(await getFile(token, 'not-a-file')).toMatchObject({ isError: true });
+
+    await pool.query('UPDATE attachments SET purged_at = now() WHERE id = $1', [image.id]);
+    const purged = await getFile(token, image.id);
+    expect(purged).toMatchObject({ isError: true });
+    expect(purged.content[0]!.text).toContain('Deleted 7 days after the card was done');
+  });
+
+  it('gives a download link that works without signing in, until it expires or is changed', async () => {
+    const { token, image, log } = await setupFiles();
+    const url = linkOf((await getFile(token, image.id)).content);
+    const response = await request(app)
+      .get(url.pathname + url.search)
+      .expect(200);
+    expect(response.headers['content-type']).toBe('image/png');
+    expect(response.body).toEqual(fs.readFileSync(`${import.meta.dirname}/fixtures/red.png`));
+
+    await request(app)
+      .get(url.pathname.replace(image.id, log.id) + url.search)
+      .expect(403);
+    const later = new URL(url);
+    later.searchParams.set('exp', String(Number(url.searchParams.get('exp')) + 60));
+    await request(app)
+      .get(later.pathname + later.search)
+      .expect(403);
+    await request(app).get(url.pathname).expect(403);
+
+    vi.useFakeTimers({ now: Date.now() + 61 * 60_000, toFake: ['Date'] });
+    try {
+      await request(app)
+        .get(url.pathname + url.search)
+        .expect(403);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('only links to an image too large to show', async () => {
+    const { token, image } = await setupFiles();
+    await pool.query('UPDATE attachments SET size = 5000000 WHERE id = $1', [image.id]);
+    const { content } = await getFile(token, image.id);
+    expect(content.map((block) => block.type)).not.toContain('image');
+    linkOf(content);
   });
 });

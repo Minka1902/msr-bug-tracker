@@ -1,3 +1,4 @@
+import path from 'node:path';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { config } from '../src/config';
@@ -142,6 +143,12 @@ export const createTask = async (agent: Agent, key: string, body: Record<string,
       .send({ title: 'A task', ...body })
       .expect(201)
   ).body.task as TaskResponse;
+
+export const uploadFixtures = async (agent: Agent, taskId: string, ...files: string[]) => {
+  const upload = agent.post(`/api/tasks/${taskId}/attachments`);
+  files.forEach((file) => upload.attach('files', path.join(import.meta.dirname, 'fixtures', file)));
+  return (await upload.expect(201)).body.attachments as { id: string; url: string; name: string }[];
+};
 
 export const statusOf = (
   project: Awaited<ReturnType<typeof createProject>>,

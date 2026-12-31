@@ -16,6 +16,7 @@ import { useProjectContext } from '../../projects/useProjectContext';
 import { useProjectPermissions } from '../../projects/useProjectPermissions';
 import { QuickAddItem } from '../components/QuickAddItem';
 import { ShoppingListItem } from '../components/ShoppingListItem';
+import { HOUSEHOLD_COPY } from '../copy';
 import {
   useAddItem,
   useClearChecked,
@@ -118,11 +119,7 @@ export function ShoppingPage() {
       </div>
       {!list ? (
         <Card>
-          <EmptyState
-            icon={<ShoppingCart />}
-            title="No shopping lists yet"
-            description="Make a list for groceries, the hardware store or anything else."
-          />
+          <EmptyState icon={<ShoppingCart />} {...HOUSEHOLD_COPY.noLists} />
         </Card>
       ) : (
         <Card padding="none" className="overflow-hidden">
@@ -178,11 +175,7 @@ export function ShoppingPage() {
               ))}
             </ul>
           ) : (
-            <EmptyState
-              icon={<ShoppingCart />}
-              title="The list is empty"
-              description="Add what you need above."
-            />
+            <EmptyState icon={<ShoppingCart />} {...HOUSEHOLD_COPY.nothingToBuy} />
           )}
         </Card>
       )}

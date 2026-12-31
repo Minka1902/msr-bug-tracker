@@ -28,3 +28,16 @@ test('the flag editor in a new project fits the phone and never scrolls sideways
   expect(await sideways(body)).toEqual({ overflow: 0, left: 0 });
   await expect(dialog.getByRole('button', { name: 'Middle color' })).toBeInViewport();
 });
+
+test('only the content of a phone sheet scrolls, never its title and buttons', async ({ page }) => {
+  await signUp(page, 'Sheet Phone');
+  await page.goto('/projects');
+  await page.getByRole('button', { name: 'New Project', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+
+  await dialog
+    .getByRole('radio', { name: 'Flag', exact: true })
+    .evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0);
+  await expect(dialog.getByRole('heading', { name: 'New project' })).toBeInViewport();
+});

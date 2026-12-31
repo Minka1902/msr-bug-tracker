@@ -16,6 +16,7 @@ import { useProjectContext } from '../../projects/useProjectContext';
 import { useProjectPermissions } from '../../projects/useProjectPermissions';
 import { PlaceCard } from '../components/PlaceCard';
 import { PlaceFormModal } from '../components/PlaceFormModal';
+import { HOUSEHOLD_COPY } from '../copy';
 import { useDeletePlace, usePlaces, useSavePlace } from '../placesApi';
 
 const ALL = 'all' as const;
@@ -121,12 +122,7 @@ export function PlacesPage() {
           )}
         </>
       ) : (
-        <EmptyState
-          icon={<MapPin />}
-          title="No places yet"
-          description="Keep the doctor, the school, the plumber and every address your family needs in one place."
-          action={addButton}
-        />
+        <EmptyState icon={<MapPin />} {...HOUSEHOLD_COPY.noPlaces} action={addButton} />
       )}
       {editing && (
         <PlaceFormModal

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { generateNKeysBetween } from 'fractional-indexing';
-import { LABEL_COLORS, workflowOf } from '@msr/shared/enums';
+import { LABEL_COLORS, TYPE_META, workflowOf } from '@msr/shared/enums';
+import { supportedType } from '@msr/shared/modules';
 import { can } from '@msr/shared/permissions';
 import type { ProjectStatus } from '@msr/shared/types';
 import { bulkInsert } from '../../db/bulkInsert';
@@ -143,13 +144,16 @@ const resolve = async (
   };
 
   const resolved: ResolvedTask[] = [];
-  tasks.forEach((task, index) => {
+  tasks.forEach((source, index) => {
+    const task = { ...source, type: supportedType(project.module, source.type) };
     const row = options.rowNumbers?.[index] ?? index + 1;
     const title = task.title.trim();
     if (!title) {
       skipped.push({ row, message: 'Title is missing' });
       return;
     }
+    if (task.type !== source.type)
+      warn(`${TYPE_META[source.type].label} cards aren't part of this project, imported as tasks`);
     if (title.length > TITLE_MAX) warn(`Titles longer than ${TITLE_MAX} characters were shortened`);
     const startDate = task.startDate && task.dueDate && task.startDate > task.dueDate ? null : task.startDate;
     if (startDate !== task.startDate) warn('Start dates after the due date were dropped');

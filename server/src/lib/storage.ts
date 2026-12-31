@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -80,6 +81,20 @@ export const copyIntoStorage = async (sourcePath: string, key: string, mime: str
   const target = storagePath(key);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.copyFile(sourcePath, target);
+};
+
+export const openStored = async (key: string) => {
+  if (!r2) return createReadStream(storagePath(key));
+  const response = await r2.fetch(objectUrl(key));
+  await assertStored(response);
+  return Readable.fromWeb(response.body as ReadableStream);
+};
+
+export const readStored = async (key: string) => {
+  if (!r2) return fs.readFile(storagePath(key));
+  const response = await r2.fetch(objectUrl(key));
+  await assertStored(response);
+  return Buffer.from(await response.arrayBuffer());
 };
 
 export const sendStored = async (req: Request, res: Response, key: string) => {

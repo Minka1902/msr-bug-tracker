@@ -10,14 +10,15 @@ import {
   Timer,
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import { PRIORITIES, PRIORITY_META, TYPE_META, WORKFLOW_META, WORKFLOWS } from '@msr/shared/enums';
-import { MODULE_META } from '@msr/shared/modules';
+import { PRIORITIES, PRIORITY_META, TYPE_META, WORKFLOW_META } from '@msr/shared/enums';
+import { MODULE_META, workflowsFor } from '@msr/shared/modules';
 import { Badge } from '../../../components/ui/Badge';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorState } from '../../../components/ui/ErrorState';
 import { MiniBarChart } from '../../../components/ui/MiniBarChart';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { cn } from '../../../lib/cn';
 import { StatCard } from '../../dashboard/components/StatCard';
 import { useProjectContext } from '../../projects/useProjectContext';
 import { ActivityItem } from '../../tasks/components/ActivityItem';
@@ -34,6 +35,8 @@ export function ProjectOverviewPage() {
   const peek = useTaskPeek();
   const overview = useProjectOverview(project.key);
   const data = overview.data;
+  const workflows = workflowsFor(project.module);
+  const hasBugs = workflows.includes('bug');
 
   if (overview.error) return <ErrorState error={overview.error} onRetry={overview.refetch} />;
   if (!data) return <Skeleton className="h-32 rounded-card" count={3} />;
@@ -75,8 +78,8 @@ export function ProjectOverviewPage() {
           size="md"
           aria-label="Project progress"
         />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {WORKFLOWS.map((workflow) => {
+        <div className={cn('grid grid-cols-1 gap-4', hasBugs && 'md:grid-cols-2')}>
+          {workflows.map((workflow) => {
             const statuses = project.statuses.filter((status) => status.workflow === workflow);
             const counts = statuses.map(
               (status) => data.byStatus.find((row) => row.statusId === status.id)?.count ?? 0,
@@ -148,14 +151,16 @@ export function ProjectOverviewPage() {
           )}
         </SectionCard>
       </div>
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <SectionCard title="High-priority bugs" icon={<Bug />}>
-          {data.highPriorityBugs.length ? (
-            data.highPriorityBugs.map((task) => <TaskLine key={task.id} task={task} onOpen={open} />)
-          ) : (
-            <EmptyState compact icon={<CheckCircle2 />} title="No urgent bugs" />
-          )}
-        </SectionCard>
+      <div className={cn('grid grid-cols-1 gap-5', hasBugs && 'lg:grid-cols-2')}>
+        {hasBugs && (
+          <SectionCard title="High-priority bugs" icon={<Bug />}>
+            {data.highPriorityBugs.length ? (
+              data.highPriorityBugs.map((task) => <TaskLine key={task.id} task={task} onOpen={open} />)
+            ) : (
+              <EmptyState compact icon={<CheckCircle2 />} title="No urgent bugs" />
+            )}
+          </SectionCard>
+        )}
         <SectionCard title="Recent activity" icon={<History />}>
           <div className="flex flex-col gap-3">
             {data.activity.length ? (

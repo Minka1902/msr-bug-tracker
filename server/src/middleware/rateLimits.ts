@@ -37,6 +37,9 @@ export const createRateLimits = (enabled: boolean) => {
     migrations: make(60 * MINUTE, 60, userKey),
     calendarConnect: make(60 * MINUTE, 30, userKey),
     calendarFeed: make(15 * MINUTE, 120),
+    files: make(15 * MINUTE, 300),
+    imageCopies: make(60 * MINUTE, 200, userKey),
+    townSearch: make(15 * MINUTE, 120, userKey),
     shop: make(60 * MINUTE, 30, userKey),
     planner: make(60 * MINUTE, 40, userKey),
   };

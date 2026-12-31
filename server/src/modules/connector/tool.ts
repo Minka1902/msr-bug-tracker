@@ -45,11 +45,14 @@ const withInstructions = async (answer: CallToolResult, projectKeys: Set<string>
 };
 
 export const run =
-  <Args>(handler: (args: Args, projectKeys: Set<string>) => Promise<unknown>) =>
+  <Args, Data>(
+    handler: (args: Args, projectKeys: Set<string>) => Promise<Data>,
+    format: (data: Data) => CallToolResult = result,
+  ) =>
   async (args: Args): Promise<CallToolResult> => {
     const projectKeys = new Set<string>();
     try {
-      return await withInstructions(result(await handler(args, projectKeys)), projectKeys);
+      return await withInstructions(format(await handler(args, projectKeys)), projectKeys);
     } catch (error) {
       if (error instanceof HttpError) {
         const missing = (error.details as { missing?: string[] } | undefined)?.missing;

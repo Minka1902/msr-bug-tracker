@@ -8,11 +8,12 @@ import {
 } from '@msr/shared/enums';
 import { query, queryOne } from '../../db/pool';
 import { badRequest } from '../../lib/httpError';
+import { SHOWN_STATUS } from '../statuses/service';
 
 const PROJECT_REFS = `
   SELECT
     (SELECT COALESCE(json_agg(json_build_object('id', s.id, 'name', s.name, 'category', s.category, 'workflow', s.workflow)
-       ORDER BY s.workflow, s.position), '[]') FROM project_statuses s WHERE s.project_id = $1) AS statuses,
+       ORDER BY s.workflow, s.position), '[]') FROM project_statuses s WHERE s.project_id = $1 AND ${SHOWN_STATUS}) AS statuses,
     (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.name), '[]')
        FROM labels l WHERE l.project_id = $1) AS labels,
     (SELECT COALESCE(json_agg(json_build_object('id', u.id, 'name', u.name, 'email', u.email) ORDER BY u.name), '[]')

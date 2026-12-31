@@ -1,16 +1,24 @@
-import { FileText, FileX, Hourglass, ImageOff, Paperclip, Trash2 } from 'lucide-react';
+import { Download, Hourglass, Paperclip } from 'lucide-react';
 import { toast } from 'sonner';
 import { ATTACHMENT_RETENTION_DAYS, fileDeletesAt } from '@msr/shared/attachments';
 import type { Attachment, TaskDetail } from '@msr/shared/types';
 import { Banner } from '../../../components/ui/Banner';
+import { Button } from '../../../components/ui/Button';
 import { FileDropzone } from '../../../components/ui/FileDropzone';
-import { IconButton } from '../../../components/ui/IconButton';
 import { useConfirm } from '../../../hooks/useConfirm';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
 import { errorMessage } from '../../../lib/api';
 import { formatRelative, formatShortDate } from '../../../lib/dates';
-import { cn } from '../../../lib/cn';
-import { useAttachments, useDeleteAttachment, useUploadAttachments } from '../collabApi';
+import { downloadUrl } from '../../../lib/download';
+import {
+  attachmentsDownloadUrl,
+  useAttachments,
+  useDeleteAttachment,
+  useUploadAttachments,
+} from '../collabApi';
+import { SelectToggle } from '../components/SelectToggle';
+import { useTaskSelection } from '../hooks/useTaskSelection';
+import { AttachmentTile } from './AttachmentTile';
 import { TextSection } from './TextSection';
 
 interface AttachmentsSectionProps {
@@ -38,13 +46,20 @@ export function AttachmentsSection({ task, canUpload, canDeleteAny }: Attachment
       del.mutate(id, { onError: (error) => toast.error(errorMessage(error)) });
   };
 
+  const downloadSelected = () => {
+    downloadUrl(attachmentsDownloadUrl(task.id, selected));
+    selection.clear();
+  };
+
   const user = useCurrentUser();
   const confirm = useConfirm();
   const attachments = useAttachments(task.id);
   const upload = useUploadAttachments(task.id);
   const del = useDeleteAttachment(task.id);
   const files = attachments.data ?? [];
-  const live = files.filter((file) => !file.purgedAt).length;
+  const live = files.filter((file) => !file.purgedAt);
+  const selection = useTaskSelection();
+  const selected = live.map((file) => file.id).filter((id) => selection.ids.has(id));
 
   if (!canUpload && !files.length) return null;
 
@@ -52,9 +67,37 @@ export function AttachmentsSection({ task, canUpload, canDeleteAny }: Attachment
     <TextSection
       title="Attachments"
       icon={<Paperclip />}
-      action={live > 0 && <span className="text-xs text-muted">{live}</span>}
+      action={
+        <div className="flex items-center gap-2">
+          {live.length > 0 && <span className="text-xs text-muted">{live.length}</span>}
+          {live.length > 1 && (
+            <>
+              {selection.selecting ? (
+                <Button
+                  size="sm"
+                  leftIcon={<Download />}
+                  disabled={!selected.length}
+                  onClick={downloadSelected}
+                >
+                  Download ({selected.length})
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<Download />}
+                  onClick={() => downloadUrl(attachmentsDownloadUrl(task.id))}
+                >
+                  Download all
+                </Button>
+              )}
+              <SelectToggle selection={selection} label="Select files" />
+            </>
+          )}
+        </div>
+      }
     >
-      {task.completedAt && live > 0 && (
+      {task.completedAt && live.length > 0 && (
         <Banner tone="warning" icon={<Hourglass />}>
           Files are deleted {ATTACHMENT_RETENTION_DAYS} days after the card is done. Reopen it to keep them.
         </Banner>
@@ -62,58 +105,18 @@ export function AttachmentsSection({ task, canUpload, canDeleteAny }: Attachment
       {files.length > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {files.map((file) => (
-            <div
+            <AttachmentTile
               key={file.id}
-              className={cn(
-                'group relative overflow-hidden rounded-control border border-border bg-surface',
-                file.purgedAt && 'border-dashed opacity-70',
-              )}
-            >
-              {file.purgedAt ? (
-                <div>
-                  <div className="flex aspect-video items-center justify-center bg-surface-muted">
-                    {file.mime.startsWith('image/') ? (
-                      <ImageOff className="size-8 text-subtle" />
-                    ) : (
-                      <FileX className="size-8 text-subtle" />
-                    )}
-                  </div>
-                  <div className="flex flex-col px-2 py-1.5">
-                    <span className="truncate text-xs font-medium line-through">{file.name}</span>
-                    <span className="text-[11px] text-subtle">{fileNote(file)}</span>
-                  </div>
-                </div>
-              ) : (
-                <a href={file.url} target="_blank" rel="noreferrer" className="block">
-                  {file.mime.startsWith('image/') ? (
-                    <img
-                      src={file.url}
-                      alt={file.name}
-                      loading="lazy"
-                      className="aspect-video w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex aspect-video items-center justify-center bg-surface-muted">
-                      <FileText className="size-8 text-subtle" />
-                    </div>
-                  )}
-                  <div className="flex flex-col px-2 py-1.5">
-                    <span className="truncate text-xs font-medium">{file.name}</span>
-                    <span className="text-[11px] text-subtle">{fileNote(file)}</span>
-                  </div>
-                </a>
-              )}
-              {(canDeleteAny || file.uploader.id === user.id) && (
-                <IconButton
-                  icon={<Trash2 />}
-                  label={`Delete ${file.name}`}
-                  size="xs"
-                  variant="secondary"
-                  onClick={() => remove(file.id, file.name)}
-                  className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 max-md:opacity-100"
-                />
-              )}
-            </div>
+              file={file}
+              note={fileNote(file)}
+              selecting={selection.selecting}
+              selected={selection.ids.has(file.id)}
+              onToggle={() => selection.toggle(file.id)}
+              onDownload={() => downloadUrl(attachmentsDownloadUrl(task.id, [file.id]))}
+              onDelete={
+                canDeleteAny || file.uploader.id === user.id ? () => remove(file.id, file.name) : undefined
+              }
+            />
           ))}
         </div>
       )}

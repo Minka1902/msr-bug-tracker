@@ -398,6 +398,24 @@ export interface Place {
   updatedAt: string;
 }
 
+export interface Town {
+  name: string;
+  region: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface Forecast {
+  temperature: number;
+  code: number;
+  isDay: boolean;
+  days: { date: string; code: number; high: number; low: number; rainChance: number | null }[];
+}
+
+export interface Weather extends Forecast {
+  place: string;
+}
+
 export interface ShoppingList {
   id: string;
   name: string;

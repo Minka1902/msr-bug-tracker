@@ -62,7 +62,7 @@ export function Modal({
         <Dialog.Content
           role={role}
           className={cn(
-            'fixed z-50 flex max-h-[min(90dvh,860px)] w-[calc(100vw-24px)] flex-col overflow-hidden rounded-card border border-border bg-surface-raised shadow-pop outline-none',
+            'fixed z-50 flex max-h-[min(90dvh,860px)] w-[calc(100vw-24px)] flex-col overflow-clip rounded-card border border-border bg-surface-raised shadow-pop outline-none',
             'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2',
             SIZES[size],
             className,
@@ -91,7 +91,7 @@ export function Modal({
               )}
             </div>
           )}
-          <div className={cn('flex-1 overflow-y-auto px-5 pb-5', bodyClassName)}>{children}</div>
+          <div className={cn('relative flex-1 overflow-y-auto px-5 pb-5', bodyClassName)}>{children}</div>
           {footer && (
             <div className="flex items-center justify-end gap-2 border-t border-border bg-surface-muted/50 px-5 py-3">
               {footer}

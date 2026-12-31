@@ -1,4 +1,11 @@
-import { HOUSEHOLD_LABELS, workflowOf, type ProjectKind, type TaskType, type Workflow } from './enums';
+import {
+  HOUSEHOLD_LABELS,
+  workflowOf,
+  WORKFLOWS,
+  type ProjectKind,
+  type TaskType,
+  type Workflow,
+} from './enums';
 
 export const PROJECT_MODULES = ['software', 'personal', 'household', 'skill', 'startup'] as const;
 export const COMING_SOON_MODULES = ['event', 'renovation', 'job_search', 'trip', 'fitness'] as const;
@@ -215,3 +222,9 @@ export const minimumBotPlan = (module: ProjectModule) => PLAN_TIERS.find((tier) 
 
 export const typesFor = (module: ProjectModule, workflow?: Workflow) =>
   MODULE_META[module].taskTypes.filter((type) => !workflow || workflowOf(type) === workflow);
+
+export const workflowsFor = (module: ProjectModule) =>
+  WORKFLOWS.filter((workflow) => typesFor(module, workflow).length > 0);
+
+export const supportedType = (module: ProjectModule, type: TaskType) =>
+  typesFor(module).includes(type) ? type : 'task';

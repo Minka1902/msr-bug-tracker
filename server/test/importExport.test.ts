@@ -1,7 +1,15 @@
 import ExcelJS from 'exceljs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/pool';
-import { agentFor, createProject, registerUser, resetDb, setupTeam, type Agent } from './helpers';
+import {
+  agentFor,
+  createHousehold,
+  createProject,
+  registerUser,
+  resetDb,
+  setupTeam,
+  type Agent,
+} from './helpers';
 
 beforeEach(resetDb);
 
@@ -57,6 +65,15 @@ describe('task import', () => {
     );
     expect(body.sample[0]).toMatchObject({ title: 'Checkout is broken', type: 'bug', status: 'In Progress' });
     expect((await pool.query('SELECT count(*)::int AS n FROM tasks')).rows[0].n).toBe(0);
+  });
+
+  it('imports card types a household does not have as tasks', async () => {
+    const parent = agentFor();
+    await registerUser(parent);
+    await createHousehold(parent);
+    const { body } = await upload(parent, 'HOME', SAMPLE, 'tasks.csv', { mode: 'commit' }).expect(201);
+    expect(body.warnings).toContain("Bug cards aren't part of this project, imported as tasks");
+    expect((await pool.query('SELECT DISTINCT type FROM tasks')).rows).toEqual([{ type: 'task' }]);
   });
 
   it('imports tasks with labels, subtasks, numbers and counters, then exports them back', async () => {

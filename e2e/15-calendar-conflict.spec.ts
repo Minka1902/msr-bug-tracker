@@ -18,10 +18,9 @@ test('warns before a due date lands on a very important event', async ({ page })
   const dialog = page.getByRole('dialog', { name: 'New task' });
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Ship the release');
   await dialog.getByRole('button', { name: 'Due date' }).click();
-  await page
-    .locator('.rdp-day_button', { hasText: new RegExp(`^${Number(day.slice(8))}$`) })
-    .first()
-    .click();
+  const cell = page.locator(`[data-day="${day}"]:not([data-outside])`);
+  if (!(await cell.count())) await page.getByRole('button', { name: 'Go to the Next Month' }).click();
+  await cell.getByRole('button').click();
   await dialog.getByRole('button', { name: 'Create task' }).click();
 
   const warning = page.getByRole('alertdialog', { name: 'This clashes with a very important event' });

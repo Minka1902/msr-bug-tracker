@@ -21,6 +21,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { leaveImage, outsideImages, swapImages, toUploadSource, type CopiedImage } from './editorImages';
 
 export interface UploadedFile {
   url: string;
@@ -28,11 +29,14 @@ export interface UploadedFile {
   mime: string;
 }
 
+/** A file, or the web address of an image to copy. */
+export type UploadSource = File | string;
+
 interface RichTextEditorProps {
   value: string;
   onChange?: (markdown: string) => void;
   onSave?: (markdown: string) => void;
-  onUpload?: (files: File[]) => Promise<UploadedFile[]>;
+  onUpload?: (sources: UploadSource[]) => Promise<UploadedFile[]>;
   onSubmit?: () => void;
   placeholder?: string;
   editable?: boolean;
@@ -163,6 +167,7 @@ export function RichTextEditor({
   };
 
   const save = (current: Editor) => {
+    if (copying.current) return;
     const markdown = markdownOf(current);
     if (markdown === loaded.current) return;
     loaded.current = markdown;
@@ -174,7 +179,9 @@ export function RichTextEditor({
     try {
       const uploaded = await uploadRef.current(files);
       if (editor.isDestroyed) {
-        persist([lastSaved.current, ...uploaded.map(fileMarkdown)].filter(Boolean).join('\n\n'));
+        const files = uploaded.map(fileMarkdown);
+        lateFiles.current.push(...files);
+        if (!copying.current) persist([lastSaved.current, ...files].filter(Boolean).join('\n\n'));
         return true;
       }
       const content = uploaded.map((file) =>
@@ -189,6 +196,7 @@ export function RichTextEditor({
       );
       if (position === undefined) editor.chain().focus().insertContent(content).run();
       else editor.chain().focus().insertContentAt(position, content).run();
+      editor.view.dispatch(leaveImage(editor.state));
       save(editor);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -196,7 +204,36 @@ export function RichTextEditor({
     return true;
   };
 
+  const copyImages = async (editor: Editor, sources: string[]) => {
+    const upload = uploadRef.current;
+    if (!upload || !sources.length) return;
+    copying.current += 1;
+    const images = await Promise.all(
+      sources.map((src) =>
+        upload([toUploadSource(src)]).then(
+          ([file]) => ({ src, copy: file! }),
+          (error: unknown) => {
+            if (src.startsWith('data:')) toast.error(errorMessage(error));
+            return { src, copy: null };
+          },
+        ),
+      ),
+    );
+    copying.current -= 1;
+    copied.current.push(...images);
+    const swap = swapImages(editor.state, copied.current);
+    if (!editor.isDestroyed) editor.view.dispatch(swap);
+    if (copying.current) return;
+    copied.current = [];
+    if (editor.isDestroyed)
+      persist([editor.markdown!.serialize(swap.doc.toJSON()), ...lateFiles.current].join('\n\n'));
+    else save(editor);
+  };
+
   const uploadRef = useRef(onUpload);
+  const copying = useRef(0);
+  const copied = useRef<CopiedImage[]>([]);
+  const lateFiles = useRef<string[]>([]);
   const editableRef = useRef(editable);
   const callbacks = useRef({ onChange, onSave, onSubmit });
   const lastSaved = useRef(value);
@@ -209,7 +246,7 @@ export function RichTextEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: !editable, autolink: true, defaultProtocol: 'https' } }),
       Markdown,
-      SafeImage,
+      SafeImage.configure({ allowBase64: true }),
       TaskList,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder }),
@@ -225,15 +262,26 @@ export function RichTextEditor({
             }
           : { role: 'none' }),
       }),
-      handlePaste: (view, event) => {
+      handlePaste: (view, event, slice) => {
         const files = [...(event.clipboardData?.files ?? [])];
-        if (!files.length || !uploadRef.current) return false;
+        if (!uploadRef.current) return false;
+        if (!files.length) {
+          queueMicrotask(() => {
+            view.dispatch(leaveImage(view.state));
+            void copyImages(editorRef.current!, outsideImages(slice));
+          });
+          return false;
+        }
         void insertFiles(editorRef.current!, files);
         return true;
       },
-      handleDrop: (view, event) => {
+      handleDrop: (view, event, slice, moved) => {
         const files = [...((event as DragEvent).dataTransfer?.files ?? [])];
-        if (!files.length || !uploadRef.current) return false;
+        if (!uploadRef.current) return false;
+        if (!files.length) {
+          if (!moved) queueMicrotask(() => copyImages(editorRef.current!, outsideImages(slice)));
+          return false;
+        }
         const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
         void insertFiles(editorRef.current!, files, position);
         return true;

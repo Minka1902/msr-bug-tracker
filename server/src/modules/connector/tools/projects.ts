@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { IDENTIFIER_REGEX } from '@msr/shared/identifiers';
 import type { ProjectSummary } from '@msr/shared/types';
 import { z } from 'zod';
+import { listAttachments } from '../../attachments/service';
 import { listItems } from '../../checklist/service';
 import { listComments } from '../../comments/service';
 import { findProjectContext } from '../../projects/access';
@@ -36,12 +37,14 @@ const compactProject = (project: ProjectSummary) => ({
 const fetchTask = async (identifier: string, { user }: ToolContext, projects: Set<string>) => {
   const { project, task } = await findTaskByIdentifier(identifier, user.id);
   projects.add(project.key);
-  const [detail, checklist, comments, subtasks] = await Promise.all([
+  const [detail, checklist, comments, subtasks, files] = await Promise.all([
     getTaskDetail(task.id),
     listItems(task.id),
     listComments(task.id),
     listSubtasks(task.id, user.id),
+    listAttachments(task.id),
   ]);
+  const attachments = files.filter((file) => !file.purgedAt);
   const names = await statusNamesFor([detail.statusId, ...subtasks.map((subtask) => subtask.statusId)]);
   return {
     id: detail.identifier,
@@ -62,6 +65,15 @@ const fetchTask = async (identifier: string, { user }: ToolContext, projects: Se
         checklist: checklist.map((item) => ({ text: item.text, done: item.isDone })),
       }),
       ...(subtasks.length && { subtasks: subtasks.map((subtask) => compactTask(subtask, names)) }),
+      ...(attachments.length && {
+        attachments: attachments.map(({ id, name, mime, size, commentId }) => ({
+          id,
+          name,
+          mime,
+          size,
+          on: commentId ? 'comment' : 'card',
+        })),
+      }),
       ...(comments.length && {
         comments: comments.slice(-RECENT_COMMENTS).map((comment) => ({
           author: comment.author.name,
@@ -154,13 +166,13 @@ export const registerProjectTools = (server: McpServer, context: ToolContext) =>
     {
       title: 'Fetch a task or project',
       description:
-        'Gets everything about one task (by ID like WEB-12: description, status, checklist, subtasks, recent comments) or one project (by key like WEB: statuses, labels and members you can use when creating or updating tasks).',
+        'Gets everything about one task (by ID like WEB-12: description, status, checklist, subtasks, files, recent comments) or one project (by key like WEB: statuses, labels and members you can use when creating or updating tasks).',
       inputSchema: {
         id: z.string().trim().min(2).max(20).describe('A task ID like WEB-12, or a project key like WEB'),
       },
       annotations: READ,
     },
-    run(({ id }, projects) =>
+    run(async ({ id }, projects) =>
       IDENTIFIER_REGEX.test(id) ? fetchTask(id, context, projects) : fetchProject(id, context, projects),
     ),
   );

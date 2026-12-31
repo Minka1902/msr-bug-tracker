@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { Button } from '../../../components/ui/Button';
 import { RichTextEditor } from '../../../components/ui/RichTextEditor';
 import { errorMessage } from '../../../lib/api';
-import { uploadFiles } from '../collabApi';
+import { useEditorUploads } from '../hooks/useEditorUploads';
 
 interface CommentComposerProps {
   initial?: string;
@@ -27,25 +27,19 @@ export function CommentComposer({
   onCancel,
 }: CommentComposerProps) {
   const submit = async () => {
-    if (!body.trim()) return;
+    if (!body.trim() || uploads.uploading) return;
     try {
-      await onSubmit(body.trim(), attachmentIds);
+      await onSubmit(body.trim(), uploads.attachmentIds);
       setBody('');
-      setAttachmentIds([]);
+      uploads.reset();
       setVersion((current) => current + 1);
     } catch (error) {
       toast.error(errorMessage(error));
     }
   };
 
-  const upload = async (files: File[]) => {
-    const uploaded = await uploadFiles(files);
-    setAttachmentIds((current) => [...current, ...uploaded.map((file) => file.id)]);
-    return uploaded;
-  };
-
   const [body, setBody] = useState(initial);
-  const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
+  const uploads = useEditorUploads();
   const [version, setVersion] = useState(0);
 
   return (
@@ -56,7 +50,7 @@ export function CommentComposer({
         value={initial}
         onChange={setBody}
         onSubmit={submit}
-        onUpload={canUpload ? upload : undefined}
+        onUpload={canUpload ? uploads.upload : undefined}
         placeholder={placeholder}
         autoFocus={autoFocus}
         minHeight={64}
@@ -68,8 +62,8 @@ export function CommentComposer({
             Cancel
           </Button>
         )}
-        <Button size="sm" onClick={submit} loading={loading} disabled={!body.trim()}>
-          {submitLabel}
+        <Button size="sm" onClick={submit} loading={loading || uploads.uploading} disabled={!body.trim()}>
+          {uploads.uploading ? 'Uploading…' : submitLabel}
         </Button>
       </div>
     </div>

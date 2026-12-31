@@ -10,7 +10,7 @@ import {
 } from '@msr/shared/enums';
 import { describeEscalation } from '@msr/shared/escalation';
 import { formatIdentifier } from '@msr/shared/identifiers';
-import { typesFor } from '@msr/shared/modules';
+import { supportedType, typesFor } from '@msr/shared/modules';
 import { cardTypeAllows, missingTaskPermissions } from '@msr/shared/permissions';
 import { describeRecurrence, nextAssignee, nextOccurrence } from '@msr/shared/recurrence';
 import type { BulkPatch, CreateTaskInput, TaskFilters, UpdateTaskInput } from '@msr/shared/schemas/task';
@@ -238,6 +238,11 @@ const resolveCardType = async (db: Db, project: ProjectContext, cardTypeId: stri
   return cardType;
 };
 
+const assertType = (project: ProjectContext, type: TaskType) => {
+  if (!typesFor(project.module).includes(type))
+    throw badRequest(`${TYPE_META[type].label} cards aren't part of this project`);
+};
+
 const lockedCards = (project: ProjectContext, rows: CurrentRow[]) =>
   rows.filter((row) => row.card_type_id && !roleCan(project, row.card_type_edit_roles));
 
@@ -441,6 +446,7 @@ export const createTask = (project: ProjectContext, input: CreateTaskInput, acto
       ? await resolveCardType(db, project, input.cardTypeId, input.type)
       : null;
     const type = cardType?.base ?? input.type ?? 'task';
+    assertType(project, type);
     const workflow = workflowOf(type);
     const statuses = await listStatuses(project.id, db);
     const status = input.statusId
@@ -542,7 +548,10 @@ export const updateTask = (
     if (cardTypeId && cardTypeId === current.card_type_id && type !== current.type)
       throw badRequest(`${current.card_type_name} cards work like ${TYPE_META[current.type].label} cards`);
     const workflow = workflowOf(type);
-    if (type !== current.type) sets.type = type;
+    if (type !== current.type) {
+      assertType(project, type);
+      sets.type = type;
+    }
     if (cardTypeId !== current.card_type_id) sets.card_type_id = cardTypeId;
     if ('type' in sets || 'card_type_id' in sets)
       log('type', current.card_type_name ?? current.type, cardType?.name ?? type);
@@ -752,14 +761,14 @@ export const duplicateTask = (project: ProjectContext, taskId: string, actorId: 
   });
 
 const MOVE_ROWS = `
-  UPDATE tasks t SET project_id = $2, number = x.number, status_id = x.status_id, position = x.position,
+  UPDATE tasks t SET project_id = $2, number = x.number, type = x.type, status_id = x.status_id, position = x.position,
          assignee_id = x.assignee_id, parent_id = x.parent_id, updated_at = now(),
          completed_at = CASE WHEN s.category = 'done' THEN COALESCE(t.completed_at, now()) END,
          card_type_id = (SELECT tt.id FROM project_card_types st
-                         JOIN project_card_types tt ON tt.project_id = $2 AND lower(tt.name) = lower(st.name) AND tt.base = st.base
+                         JOIN project_card_types tt ON tt.project_id = $2 AND lower(tt.name) = lower(st.name) AND tt.base = st.base AND tt.base = x.type
                          WHERE st.id = t.card_type_id)
-  FROM unnest($1::uuid[], $3::int[], $4::uuid[], $5::text[], $6::uuid[], $7::uuid[])
-    AS x(id, number, status_id, position, assignee_id, parent_id)
+  FROM unnest($1::uuid[], $3::int[], $4::uuid[], $5::text[], $6::uuid[], $7::uuid[], $8::task_type[])
+    AS x(id, number, status_id, position, assignee_id, parent_id, type)
   JOIN project_statuses s ON s.id = x.status_id
   WHERE t.id = x.id`;
 const INSERT_ALIASES = `
@@ -800,7 +809,10 @@ export const moveTasks = (source: ProjectContext, target: ProjectContext, ids: s
         )
       ).map((row) => row.user_id),
     );
-    const plans = rows.map((row) => ({ row, status: pickStatus(statuses, row.workflow, row.category) }));
+    const plans = rows.map((row) => {
+      const type = supportedType(target.module, row.type);
+      return { row, type, status: pickStatus(statuses, workflowOf(type), row.category) };
+    });
     const positions = new Map<string, string>();
     for (const status of new Set(plans.map((plan) => plan.status))) {
       const group = plans.filter((plan) => plan.status === status);
@@ -824,6 +836,7 @@ export const moveTasks = (source: ProjectContext, target: ProjectContext, ids: s
         taskIds.map((id) => positions.get(id)!),
         rows.map((row) => (row.assignee_id && members.has(row.assignee_id) ? row.assignee_id : null)),
         rows.map((row) => (row.parent_id && movedIds.has(row.parent_id) ? row.parent_id : null)),
+        plans.map((plan) => plan.type),
       ],
       db,
     );
@@ -900,8 +913,7 @@ export const bulkUpdateTasks = (project: ProjectContext, ids: string[], patch: B
         ? await resolveCardType(db, project, patch.cardTypeId, patch.type)
         : null;
       const type = cardType?.base ?? patch.type!;
-      if (!typesFor(project.module).includes(type))
-        throw badRequest(`${TYPE_META[type].label} cards aren't part of this project`);
+      assertType(project, type);
       const cardTypeId = cardType?.id ?? null;
       const changed = rows.filter((row) => row.type !== type || row.card_type_id !== cardTypeId);
       const undecided = changed.filter((row) => row.category === 'done' && isUndecided(type, row.decision));

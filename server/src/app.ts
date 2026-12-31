@@ -20,7 +20,7 @@ import { discordEnabled } from './modules/bots/discord/api';
 import { createMeBotsRouter } from './modules/bots/routes';
 import { telegramEnabled } from './modules/bots/telegram/api';
 import { createTelegramWebhookRouter } from './modules/bots/telegram/webhook';
-import { createAttachmentsRouter } from './modules/attachments/routes';
+import { createAttachmentsRouter, createFilesRouter } from './modules/attachments/routes';
 import { createChecklistRouter } from './modules/checklist/routes';
 import { createCommentsRouter } from './modules/comments/routes';
 import { createConnectorApiRouter, createConnectorRouter } from './modules/connector/routes';
@@ -92,6 +92,7 @@ export const createApp = ({
   api.use('/auth', createAuthRouter(limits));
   api.use('/calendar-feed', createCalendarFeedRouter(limits));
   if (config.devMailbox) api.use('/dev', createDevRouter());
+  api.use('/files', createFilesRouter(limits));
   api.use(requireAuth);
   api.use(createUsersRouter());
   api.use(createConnectorApiRouter());
@@ -105,8 +106,8 @@ export const createApp = ({
   api.use('/calendar', createCalendarRouter(limits));
   api.use('/shop', createShopRouter(limits));
   api.use('/planner', createPlannerRouter(limits));
-  api.use('/projects', createProjectsRouter());
-  api.use(createAttachmentsRouter());
+  api.use('/projects', createProjectsRouter(limits));
+  api.use(createAttachmentsRouter(limits));
   api.use(createCommentsRouter());
   api.use(createChecklistRouter());
   api.use(createRelationsRouter());

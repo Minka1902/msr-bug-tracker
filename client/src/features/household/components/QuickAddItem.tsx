@@ -1,9 +1,11 @@
-import { Link2, Plus, X } from 'lucide-react';
+import { ClipboardPaste, Link2, Plus, X } from 'lucide-react';
 import { useState, type ClipboardEvent, type FormEvent } from 'react';
+import { toast } from 'sonner';
 import { parseSharedLink } from '@msr/shared/sharedLink';
 import { Button } from '../../../components/ui/Button';
 import { IconButton } from '../../../components/ui/IconButton';
 import { Input } from '../../../components/ui/Input';
+import { canReadClipboard, readClipboard } from '../../../lib/clipboard';
 import { linkLabel } from '../linkLabel';
 
 const LINK = /https?:\/\//i;
@@ -32,13 +34,21 @@ export function QuickAddItem({
     setUrl(null);
   };
 
-  const paste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const text = event.clipboardData.getData('text');
-    if (!LINK.test(text)) return;
-    event.preventDefault();
-    const shared = parseSharedLink({ text });
+  const fillFrom = (text: string) => {
+    const shared = LINK.test(text) ? parseSharedLink({ text }) : null;
+    if (!shared?.url) return false;
     setName(shared.name);
     setUrl(shared.url);
+    return true;
+  };
+
+  const paste = (event: ClipboardEvent<HTMLInputElement>) => {
+    if (fillFrom(event.clipboardData.getData('text'))) event.preventDefault();
+  };
+
+  const pasteLink = async () => {
+    const text = await readClipboard();
+    if (text !== null && !fillFrom(text)) toast.info('Copy a product link first, then tap Paste link');
   };
 
   const [name, setName] = useState('');
@@ -71,12 +81,25 @@ export function QuickAddItem({
           Add
         </Button>
       </div>
-      {url && (
+      {url ? (
         <p className="flex items-center gap-1.5 text-xs text-muted">
           <Link2 className="size-3.5 shrink-0" />
           <span className="truncate">Link from {linkLabel(url)}</span>
           <IconButton icon={<X />} label="Drop the link" size="xs" onClick={() => setUrl(null)} />
         </p>
+      ) : (
+        canReadClipboard() && (
+          <Button
+            size="sm"
+            variant="ghost"
+            leftIcon={<ClipboardPaste />}
+            disabled={disabled}
+            onClick={pasteLink}
+            className="self-start"
+          >
+            Paste link
+          </Button>
+        )
       )}
     </form>
   );
