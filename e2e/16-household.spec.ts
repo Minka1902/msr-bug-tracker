@@ -139,3 +139,60 @@ test('shopping changes show up live for everyone, without undoing a tick in prog
   await expect(row(page, 'Bread')).toBeVisible(live);
   await expect(row(page, 'Eggs').getByRole('checkbox')).toBeChecked();
 });
+
+test('a parent sets the town and the family sees its weather', async ({ page, browser }) => {
+  let place: { name: string } | null = null;
+  const days = [18, 20, -0.3, 15, 16, 17].map((high, index) => ({
+    date: isoDay(index),
+    code: [61, 0, 73, 95, 3, 45][index],
+    high,
+    low: high - 6,
+    rainChance: 80,
+  }));
+  const serveWeather = (on: Page) =>
+    on.route('**/weather', (route) =>
+      route.fulfill({
+        json: { weather: place && { place: place.name, temperature: 17.4, code: 61, isDay: true, days } },
+      }),
+    );
+  await signUp(page, 'Wendy Weather');
+  const home = await createProject(page, 'Weather Home', undefined, 'household');
+  const kidPage = await (await browser.newContext()).newPage();
+  const kid = await signUp(kidPage, 'Ken Weather', 'ken');
+  const roleId = home.roles.find((role) => role.systemKey === 'member')!.id;
+  await apiPost(page, `/projects/${home.key}/members`, { email: kid.email, roleId });
+  await serveWeather(page);
+  await serveWeather(kidPage);
+  await page.route('**/weather/towns?q=*', (route) =>
+    route.fulfill({
+      json: { towns: [{ name: 'Haifa', region: 'Haifa District, Israel', latitude: 32.8, longitude: 35 }] },
+    }),
+  );
+  page.on('request', (request) => {
+    if (request.url().endsWith('/weather/place')) place = request.postDataJSON().place;
+  });
+
+  await kidPage.goto(`/p/${home.key}/home`);
+  await expect(kidPage.getByRole('region', { name: 'Shopping' })).toBeVisible();
+  await expect(kidPage.getByRole('region', { name: /Weather/ })).toHaveCount(0);
+
+  await page.goto(`/p/${home.key}/home`);
+  await page.getByRole('button', { name: 'Set your town' }).click();
+  await page.getByLabel('Town', { exact: true }).fill('Hai');
+  await page.getByRole('button', { name: 'Haifa Haifa District, Israel' }).click();
+  const weather = page.getByRole('region', { name: 'Weather in Haifa' });
+  await expect(weather).toContainText('17°');
+  await expect(weather).toContainText('High 18° · Low 12°');
+  await expect(weather).toContainText('80% rain');
+  await expect(weather.getByRole('listitem')).toHaveCount(5);
+  await expect(weather.getByRole('listitem').nth(1)).toContainText('0°-6°');
+  await expect(weather.getByRole('img', { name: 'Thunderstorm' })).toBeVisible();
+
+  await kidPage.reload();
+  await expect(kidPage.getByRole('region', { name: 'Weather in Haifa' })).toBeVisible();
+  await expect(kidPage.getByRole('button', { name: 'Change town' })).toHaveCount(0);
+
+  await weather.getByRole('button', { name: 'Change town' }).click();
+  await page.getByRole('button', { name: 'Stop showing the weather' }).click();
+  await expect(page.getByRole('button', { name: 'Set your town' })).toBeVisible();
+});

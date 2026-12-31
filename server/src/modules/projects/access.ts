@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from 'express';
-import type { ProjectModule } from '@msr/shared/modules';
+import { MODULE_META, type ProjectModule } from '@msr/shared/modules';
 import { can, isSubsetOf, type Permission } from '@msr/shared/permissions';
 import { prepared } from '../../db/pool';
 import { conflict, forbidden, notFound } from '../../lib/httpError';
@@ -76,6 +76,10 @@ export const assertCanWrite = (project: ProjectContext, ...permissions: Permissi
 export const assertCovers = (project: ProjectContext, ...masks: number[]) => {
   if (masks.some((mask) => !isSubsetOf(mask, project.permissions)))
     throw forbidden("You can't grant or change permissions you don't have yourself");
+};
+
+export const assertHousehold = (project: ProjectContext, message: string) => {
+  if (MODULE_META[project.module].kind !== 'household') throw notFound(message);
 };
 
 export const assertOwner = (project: ProjectContext) => {

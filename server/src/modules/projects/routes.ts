@@ -7,6 +7,7 @@ import {
   updateProjectSchema,
 } from '@msr/shared/schemas/project';
 import { conflict } from '../../lib/httpError';
+import type { RateLimits } from '../../middleware/rateLimits';
 import { removeUnreferenced } from '../attachments/service';
 import { createCardTypesRouter } from '../cardTypes/routes';
 import { createLabelsRouter } from '../labels/routes';
@@ -21,6 +22,7 @@ import { createProjectTasksRouter } from '../tasks/projectRoutes';
 import { createProjectInsightsRouter } from '../insights/routes';
 import { createProjectPlanRouter } from '../planner/routes';
 import { createProjectBotsRouter } from '../bots/routes';
+import { createWeatherRouter } from '../weather/routes';
 import { DEFAULT_PREFERENCES } from '../users/service';
 import { assertCan, assertCanWrite, assertOwner, loadProject, projectOf } from './access';
 import { setMainHousehold } from './mainHousehold';
@@ -44,7 +46,7 @@ export const userTimezone = (user: { preferences: { timezone?: string } }) =>
 
 export const timezoneOf = (req: Request) => userTimezone(req.user!);
 
-export const createProjectsRouter = () => {
+export const createProjectsRouter = (limits: RateLimits) => {
   const router = Router();
   const scoped = Router({ mergeParams: true });
 
@@ -115,6 +117,7 @@ export const createProjectsRouter = () => {
   scoped.use('/invites', createProjectInvitesRouter());
   scoped.use('/lists', createShoppingRouter());
   scoped.use('/places', createPlacesRouter());
+  scoped.use('/weather', createWeatherRouter(limits));
   scoped.use('/plan', createProjectPlanRouter());
   scoped.use('/bots', createProjectBotsRouter());
   scoped.use(createProjectImportRouter());

@@ -248,6 +248,10 @@ Task deadlines are not stored here. They are read from `tasks.due_date` and belo
 
 Triggers on `shopping_lists` and `shopping_items` (migration 032) send `NOTIFY shopping_changes` with the project id after every change, for the live lists.
 
+### Household weather — migration 033
+
+`projects.weather_place` (jsonb, `{ name, latitude, longitude }` or null) is the town whose forecast the household's Home page shows.
+
 ### Connector — migration 011
 
 | Table           | Key columns                                                                                                                              | Notes                                                                                                                                                                                     |

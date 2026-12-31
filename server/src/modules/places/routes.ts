@@ -1,16 +1,15 @@
 import { Router, type Request } from 'express';
-import { MODULE_META } from '@msr/shared/modules';
 import { createPlaceSchema, updatePlaceSchema } from '@msr/shared/schemas/place';
 import { notFound } from '../../lib/httpError';
 import { uuidSchema } from '@msr/shared/schemas/project';
-import { assertCanWrite, projectOf } from '../projects/access';
+import { assertCanWrite, assertHousehold, projectOf } from '../projects/access';
 import { createPlace, deletePlace, listPlaces, updatePlace } from './service';
 
 const PLACE_NOT_FOUND = 'Place not found';
 
 const householdOf = (req: Request) => {
   const project = projectOf(req);
-  if (MODULE_META[project.module].kind !== 'household') throw notFound('Places belong to a household');
+  assertHousehold(project, 'Places belong to a household');
   return project;
 };
 

@@ -20,6 +20,7 @@ import { useTaskPeek } from '../../tasks/useTaskPeek';
 import { TaskSwipeRow } from '../../tasks/components/TaskSwipeRow';
 import { ChoreCheckRow } from '../components/ChoreCheckRow';
 import { UpcomingAppointments } from '../components/UpcomingAppointments';
+import { WeatherCard } from '../components/WeatherCard';
 import { useShoppingLists } from '../shoppingApi';
 
 const UPCOMING_DAYS = 7;
@@ -118,6 +119,7 @@ export function HouseholdHomePage() {
           ))}
         </SectionCard>
         <div className="flex flex-col gap-5">
+          <WeatherCard project={project} />
           <SectionCard
             title="Shopping"
             icon={<ShoppingCart />}

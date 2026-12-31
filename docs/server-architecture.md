@@ -223,6 +223,14 @@ The client offers chore, errand, task and discussion (`MODULE_META.household.tas
 - `GET …/lists/live` is a Server-Sent Events stream, so everyone with the Shopping page or the household Home open sees changes at once. Postgres triggers (migration 032) `NOTIFY` the project id on every change, whether it came from the web app, a bot or an AI agent. One `LISTEN` connection per server (`shopping/live.ts`) passes it on to the open streams.
 - The stream only says "changed", never what changed. The client then fetches the lists the normal way, so permissions are checked on every read. It also refetches after each reconnect, and every 60 seconds in case the stream can't connect.
 
+### Weather
+
+`modules/weather` shows the forecast of one town per household (`projects.weather_place`) on the Home page. Setting it needs `project.edit`.
+
+- The server asks [Open-Meteo](https://open-meteo.com), which needs no key: at most once per town every 30 minutes, cached in memory. If the service fails, the last forecast stays for up to 6 hours, then the API answers 502 and only that card shows an error.
+- The free plan is for non-commercial use, up to 10,000 calls a day **per network address**. Cloud hosts share outgoing addresses, so the limit can be reached by others ("Daily API request limit exceeded"). Their paid plan has its own quota.
+- Town names only match in the language the search is asked in, so the typed script (Hebrew, Arabic, Cyrillic or other) decides it.
+
 ## Plans, modules and the Shop
 
 `shared/src/modules.ts` is the catalog: the five modules you can start (software, personal, household, skill, startup), the five shown as Coming soon (event, renovation, job search, trip, fitness), and the plans.
@@ -428,6 +436,7 @@ All routes are under `/api`, take and return JSON, and validate input with the s
 | AI planner          | `POST /planner/questions`, `POST /planner/plan`, `POST /projects/:key/plan`, `POST /projects/:key/plan/handoff`                                                                                                                                                                                                                                                            |
 | Chat bots           | `GET /projects/:key/bots`, `POST …/bots/link` (`platform`, `target`), `PATCH`/`DELETE …/bots/chats/:platform/:chatId`, `DELETE /me/bots/:platform`. Outside `/api`: `POST /telegram/webhook`                                                                                                                                                                               |
 | Shopping lists      | `GET`/`POST /projects/:key/lists`, `GET …/lists/live` (event stream), `PATCH`/`DELETE …/lists/:listId`, `POST …/lists/:listId/items`, `PATCH`/`DELETE …/items/:itemId`, `POST …/lists/:listId/clear-checked`                                                                                                                                                               |
+| Weather             | `GET /projects/:key/weather`, `GET …/weather/towns?q=`, `PUT …/weather/place` (households only)                                                                                                                                                                                                                                                                            |
 | Household places    | `GET`/`POST /projects/:key/places`, `PATCH`/`DELETE …/places/:placeId` (households only; writes need `lists.edit`)                                                                                                                                                                                                                                                         |
 | Me                  | `PATCH /me` (name, preferences), `PUT /me/password`, `PUT /me/email`, `DELETE /me/avatar` (uploads are off for now), `GET /users/:id/avatar`, `GET /me/tasks`                                                                                                                                                                                                              |
 | Projects            | `GET`/`POST /projects`, `GET /projects/key-available`, `GET`/`PATCH`/`DELETE /projects/:key` (`PATCH` also sets `aiInstructions`), `POST /projects/:key/archive`, `/restore`, `PUT /projects/:key/favorite`, `PUT /projects/:key/main` (households only)                                                                                                                   |
