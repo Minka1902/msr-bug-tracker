@@ -11,7 +11,7 @@ export const shoppingKeys = {
   lists: (projectKey: string) => ['shopping', projectKey.toUpperCase()] as const,
 };
 
-const listsPath = (projectKey: string) => `/projects/${projectKey}/lists`;
+export const listsPath = (projectKey: string) => `/projects/${projectKey}/lists`;
 
 /** Refetches the lists whenever anyone changes them, and after every reconnect. */
 const useLiveShopping = (projectKey: string, enabled: boolean) => {
@@ -48,7 +48,7 @@ export const useShoppingLists = (projectKey: string, live = true, enabled = true
   });
 };
 
-const useListMutation = <TInput>(
+export const useListMutation = <TInput>(
   projectKey: string,
   request: (input: TInput) => Promise<ShoppingList | null>,
   optimistic?: (lists: ShoppingList[], input: TInput) => ShoppingList[],
@@ -76,7 +76,7 @@ const useListMutation = <TInput>(
   });
 };
 
-const listOf = (request: Promise<{ list: ShoppingList }>) => request.then((data) => data.list);
+export const listOf = (request: Promise<{ list: ShoppingList }>) => request.then((data) => data.list);
 
 export const useCreateList = (projectKey: string) =>
   useListMutation(projectKey, (name: string) =>

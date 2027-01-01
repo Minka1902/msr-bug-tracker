@@ -4,11 +4,13 @@ import {
   CalendarDays,
   ChartPie,
   Gavel,
+  HandHelping,
   History,
   House,
   KanbanSquare,
   List,
   MapPin,
+  PartyPopper,
   Plus,
   Settings,
   ShoppingCart,
@@ -59,8 +61,17 @@ const TABS = {
     { path: 'activity', label: 'Activity', icon: <History /> },
     { path: 'settings', label: 'Settings', icon: <Settings /> },
   ],
+  event: [
+    { path: 'event', label: 'Event', icon: <PartyPopper /> },
+    { path: 'bring', label: 'Who brings what', icon: <HandHelping /> },
+    { path: 'board', label: 'Tasks', icon: <KanbanSquare /> },
+    { path: 'list', label: 'All tasks', icon: <List /> },
+    { path: 'calendar', label: 'Calendar', icon: <CalendarDays /> },
+    { path: 'activity', label: 'Activity', icon: <History /> },
+    { path: 'settings', label: 'Settings', icon: <Settings /> },
+  ],
 };
-const ADD_LABEL = { software: 'Add task', household: 'Add chore' };
+const ADD_LABEL = { software: 'Add task', household: 'Add chore', event: 'Add task' };
 
 export function ProjectLayout() {
   const restore = () =>

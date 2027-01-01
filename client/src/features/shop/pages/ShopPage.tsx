@@ -26,7 +26,7 @@ import { ModuleCard } from '../components/ModuleCard';
 import { PackPicker } from '../components/PackPicker';
 import { PlanCard } from '../components/PlanCard';
 import { PlanUsage } from '../components/PlanUsage';
-import { moduleAccess, packLeft } from '../moduleAccess';
+import { lockedLabel, moduleAccess, packLeft } from '../moduleAccess';
 
 export function ShopPage() {
   const getPlan = (tier: PaidTier) =>
@@ -108,7 +108,7 @@ export function ShopPage() {
                     status={access === 'locked' ? 'locked' : 'included'}
                     statusLabel={
                       access === 'locked'
-                        ? `Needs ${PLAN_META[minimumPlan(module)].label}`
+                        ? lockedLabel(shop.data, module)
                         : access === 'pack'
                           ? 'From your packs'
                           : 'In your plan'

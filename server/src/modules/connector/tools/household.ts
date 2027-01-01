@@ -56,7 +56,7 @@ export const registerHouseholdTools = (server: McpServer, context: ToolContext) 
       projects.add(project.key);
       return {
         lists: (await listLists(project.id)).map(compactList),
-        url: projectUrl(`${project.key}/shopping`),
+        url: projectUrl(`${project.key}/${project.module === 'event' ? 'bring' : 'shopping'}`),
       };
     }),
   );

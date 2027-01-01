@@ -6,11 +6,14 @@ export const HOUSEHOLD_COPY = {
     title: 'A quiet two weeks',
     description: 'Doctor, school or vet visits show up here.',
   },
-  noLists: {
-    title: "Let's start a shopping list",
-    description: 'For groceries, the hardware store or anything else.',
+  shopping: {
+    noLists: {
+      title: "Let's start a shopping list",
+      description: 'For groceries, the hardware store or anything else.',
+    },
+    emptyList: { title: 'You have everything you need', description: 'Add the next thing above.' },
+    listPlaceholder: 'Hardware store',
   },
-  nothingToBuy: { title: 'You have everything you need', description: 'Add the next thing above.' },
   noPlaces: {
     title: "Your family's address book",
     description: 'Keep the doctor, the school, the plumber and every address your family needs in one place.',

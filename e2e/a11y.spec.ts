@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { apiGet, apiPatch, apiPost, signUp } from './helpers';
+import { apiGet, apiPatch, apiPost, createProject, isoDay, signUp } from './helpers';
 
 const THEMES = [
   { style: 'aurora', mode: 'light' },
@@ -21,6 +21,14 @@ for (const theme of THEMES)
       (project) => !project.isArchived && project.isOwner && project.kind === 'software',
     )!.key;
     const home = projects.find((project) => project.kind === 'household')!.key;
+    const { key: event } = await createProject(page, 'Lake weekend', undefined, 'event', {
+      type: 'hike',
+      allDay: true,
+      startsAt: `${isoDay(20)}T00:00:00.000Z`,
+      endsAt: `${isoDay(22)}T00:00:00.000Z`,
+      location: 'Lake Kinneret',
+    });
+    await apiPost(page, `/projects/${event}/event/guests`, { name: 'Grandma', rsvp: 'going' });
     const pages = [
       '/',
       '/my-tasks',
@@ -35,6 +43,8 @@ for (const theme of THEMES)
       `/p/${home}/places`,
       `/p/${home}/calendar`,
       `/p/${home}/settings/general`,
+      `/p/${event}/event`,
+      `/p/${event}/bring`,
       '/settings/calendars',
       '/settings/security',
     ];

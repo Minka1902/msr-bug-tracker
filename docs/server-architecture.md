@@ -206,7 +206,7 @@ The OAuth endpoints come from `@modelcontextprotocol/sdk` (`mcpAuthRouter`, `req
 
 ## Households and shopping
 
-A project's `kind` is `software` or `household`, fixed when the project is created. `createProject` seeds a household with:
+A project's `kind` is `software`, `household` or `event`, fixed when the project is created. `createProject` seeds a household with:
 
 - the family roles: Owner, Parent, Child and Guest (see `docs/database.md`)
 - the statuses To do, Doing and Done
@@ -231,15 +231,25 @@ The client offers chore, errand, task and discussion (`MODULE_META.household.tas
 - The free plan is for non-commercial use, up to 10,000 calls a day **per network address**. Cloud hosts share outgoing addresses, so the limit can be reached by others ("Daily API request limit exceeded"). Their paid plan has its own quota.
 - Town names only match in the language the search is asked in, so the typed script (Hebrew, Arabic, Cyrillic or other) decides it.
 
+## Events
+
+An event project is about one event. `modules/events` serves it under `/projects/:key/event`, and `EVENT_META` in `shared/src/events.ts` holds what each type (shared meal, gathering, glamping, camping, hike) starts with.
+
+- **Creating.** `createProject` adds the calendar event, the details, the lists and the tasks in its own transaction (`events/create.ts`). A task's due date is the event day plus its `event_offset`, or today if that has passed. An all-day event follows its own dates; one with hours follows the host's timezone.
+- **Date.** The date lives on the calendar event, so it reaches everyone's calendar and feed. Every change goes through `saveEvent`, from the event page or the calendar, and `events/schedule.ts` then moves the open tasks with one UPDATE: template tasks keep their distance, tasks dated by hand move by as many days as the event. Setting a due date or moving a card to another project clears `event_offset`.
+- **Guests.** A trigger adds every new member except AI workers to `event_guests`. Members answer for themselves (`PUT /rsvp`). `guests.manage` records people without an account by name, as coming or not. There are no guest links.
+- **Who brings what.** `PUT` and `DELETE /lists/:listId/items/:itemId/claim` need only membership for your own claim, and `guests.manage` for anyone else's. `item_id` is the primary key of `item_claims`, so two people can't get the same item. Answering "Can't" frees what that guest was bringing. Claims are sent over the live lists stream.
+- **Roles.** Host, Co-host and Guest. A guest comments and finishes tasks assigned to them.
+
 ## Plans, modules and the Shop
 
-`shared/src/modules.ts` is the catalog: the five modules you can start (software, personal, household, skill, startup), the five shown as Coming soon (event, renovation, job search, trip, fitness), and the plans.
+`shared/src/modules.ts` is the catalog: the six modules you can start (software, personal, household, skill, startup, event), the four shown as Coming soon (renovation, job search, trip, fitness), and the plans.
 
-| Plan     | Modules                                                  | Chat bots       | New projects a year |
-| -------- | -------------------------------------------------------- | --------------- | ------------------- |
-| Free     | Software, Personal                                       | No              | 3                   |
-| Personal | Software, Personal, Household, Skill (and 3 coming soon) | Households only | 150                 |
-| Pro      | All                                                      | Every project   | 350                 |
+| Plan     | Modules                                          | Chat bots       | New projects a year |
+| -------- | ------------------------------------------------ | --------------- | ------------------- |
+| Free     | Software, Personal, Event (one active at a time) | No              | 3                   |
+| Personal | Software, Personal, Household, Skill, Event      | Households only | 150                 |
+| Pro      | All                                              | Every project   | 350                 |
 
 `modules/shop`:
 
@@ -247,7 +257,7 @@ The client offers chore, errand, task and discussion (`MODULE_META.household.tas
 - `POST /shop/subscribe {tier}` starts a year; the same or a lower tier answers 409.
 - `POST /shop/packs {module, projects}` buys 1–100 projects for one module. Both are free (`price_cents = 0`) until payments are added.
 
-`createProject` checks the plan inside its transaction: it locks the user row, uses the plan's yearly allowance when the plan includes the module, and otherwise takes the oldest pack for the module. Without either it answers 402 with what to buy. Members never need a plan; only starting a project and the bot are gated.
+`createProject` checks the plan inside its transaction: it locks the user row, uses the plan's yearly allowance when the plan includes the module, and otherwise takes the oldest pack for the module. Without either it answers 402 with what to buy. Free also allows one active event: one that hasn't ended and isn't archived. It is checked when an event is created, restored or moved to a later date, and events from a pack don't count. Members never need a plan; only starting a project and the bot are gated.
 
 ## AI workers
 

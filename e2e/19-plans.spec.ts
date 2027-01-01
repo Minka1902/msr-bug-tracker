@@ -68,7 +68,7 @@ test('a free user buys a startup pack and spends it', async ({ page }) => {
 test('shows coming-soon modules only in the modules grid', async ({ page }) => {
   await signUp(page, 'Window Shopper');
   await page.goto('/shop');
-  for (const name of ['Event', 'Home renovation', 'Job search', 'Trip', 'Fitness'])
+  for (const name of ['Home renovation', 'Job search', 'Trip', 'Fitness'])
     await expect(page.getByLabel(name, { exact: true }).getByText('Coming soon')).toBeVisible();
   await expect(page.getByLabel('Pro plan').getByText('Trip')).toHaveCount(0);
   await expect(page.getByLabel('Personal plan').getByText('Fitness')).toHaveCount(0);

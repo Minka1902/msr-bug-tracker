@@ -70,13 +70,20 @@ export const useCreateEvent = () => {
 };
 
 export const useUpdateEvent = () => {
+  const client = useQueryClient();
   const invalidate = useInvalidateCalendar();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateEventInput }) =>
       api<{ event: CalendarItem }>(`/calendar/events/${id}`, { method: 'PATCH', body: patch }).then(
         (data) => data.event,
       ),
-    onSuccess: invalidate,
+    onSuccess: (event) =>
+      Promise.all([
+        invalidate(),
+        ...(event.project ? [['tasks'], ['event']] : []).map((queryKey) =>
+          client.invalidateQueries({ queryKey }),
+        ),
+      ]),
   });
 };
 

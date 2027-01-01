@@ -44,6 +44,9 @@ export function PlanCard({ tier, current, action, className }: PlanCardProps) {
           <li key={module} className="flex items-center gap-2">
             <ProjectIcon name={MODULE_META[module].icon} className="size-4 text-muted" aria-hidden />
             {MODULE_META[module].label}
+            {module === 'event' && plan.activeEvents && (
+              <span className="text-xs text-muted">{plan.activeEvents} active at a time</span>
+            )}
           </li>
         ))}
         <li className={cn('flex items-center gap-2', plan.bot === 'none' && 'text-subtle')}>

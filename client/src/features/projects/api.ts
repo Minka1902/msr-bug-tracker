@@ -12,6 +12,7 @@ import type {
 } from '@msr/shared/types';
 import type { StatusCategory, Workflow } from '@msr/shared/enums';
 import { api } from '../../lib/api';
+import { useRefreshShop } from '../shop/api';
 
 export type ArchivedFilter = 'false' | 'true' | 'all';
 
@@ -67,18 +68,25 @@ const useProjectMutation = <TInput, TResult = unknown>(request: (input: TInput) 
   return useMutation({ mutationFn: request, onSuccess: invalidate });
 };
 
+/** For changes that start or stop an event being active, which the plan counts. */
+const useActiveProjectMutation = <TInput>(request: (input: TInput) => Promise<unknown>) => {
+  const invalidate = useInvalidateProjects();
+  const refreshShop = useRefreshShop();
+  return useMutation({ mutationFn: request, onSuccess: () => Promise.all([invalidate(), refreshShop()]) });
+};
+
 export const useUpdateProject = (key: string) =>
   useProjectMutation((input: UpdateProjectInput) =>
     api(`/projects/${key}`, { method: 'PATCH', body: input }),
   );
 
 export const useArchiveProject = (key: string) =>
-  useProjectMutation((archived: boolean) =>
+  useActiveProjectMutation((archived: boolean) =>
     api(`/projects/${key}/${archived ? 'archive' : 'restore'}`, { method: 'POST' }),
   );
 
 export const useDeleteProject = (key: string) =>
-  useProjectMutation(() => api(`/projects/${key}`, { method: 'DELETE' }));
+  useActiveProjectMutation(() => api(`/projects/${key}`, { method: 'DELETE' }));
 
 export const useToggleFavorite = () => {
   const client = useQueryClient();

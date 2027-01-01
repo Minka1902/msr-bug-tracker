@@ -42,7 +42,11 @@ export const formatWhen = (item: Pick<CalendarItem, 'startsAt' | 'endsAt' | 'all
       ? `${first} – ${format(parseISO(days.at(-1)!), 'EEE, MMM d')}`
       : `${first} · all day`;
   }
-  return `${format(itemStart(item), 'EEE, MMM d · HH:mm')}–${format(itemEnd(item), 'HH:mm')}`;
+  const start = itemStart(item);
+  const end = itemEnd(item);
+  return dayKey(start) === dayKey(end)
+    ? `${format(start, 'EEE, MMM d · HH:mm')}–${format(end, 'HH:mm')}`
+    : `${format(start, 'EEE, MMM d · HH:mm')} – ${format(end, 'EEE, MMM d · HH:mm')}`;
 };
 
 export const toLocalInputs = (iso: string, allDay: boolean) => {

@@ -76,7 +76,7 @@ export function RoleSettings() {
         (dialog?.kind !== 'delete' || role.id !== dialog.role.id),
     )
     .map((role) => ({ value: role.id, label: role.name }));
-  const reassignId = reassignTo ?? project.roles.find((role) => role.systemKey === 'viewer')?.id ?? null;
+  const reassignId = reassignTo ?? project.roles.filter((role) => role.systemKey).at(-1)?.id ?? null;
 
   const matrixRoles: MatrixRole[] = project.roles
     .filter((role) => role.systemKey !== 'owner' && isSubsetOf(role.permissions, project.permissions))
