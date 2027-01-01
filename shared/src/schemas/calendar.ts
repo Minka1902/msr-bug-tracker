@@ -1,20 +1,20 @@
 import { z } from 'zod';
 import { REMINDER_MAX_MINUTES } from '../calendar';
 import { emailSchema } from './auth';
+import { END_ORDER, endsAfterStart, instantSchema } from './fields';
 import { projectKeySchema, uuidSchema } from './project';
 
 const MAX_RANGE_DAYS = 400;
 const DAY_MS = 86_400_000;
 
-const instant = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();
 
 const eventFields = {
   title: z.string().trim().min(1, 'Add a title').max(300),
   description: z.string().max(5000),
   location: z.string().trim().max(300),
-  startsAt: instant,
-  endsAt: instant,
+  startsAt: instantSchema,
+  endsAt: instantSchema,
   allDay: z.boolean(),
   important: z.boolean(),
   attendeeIds: z.array(uuidSchema).max(50),
@@ -24,10 +24,6 @@ const eventFields = {
     .max(5)
     .transform((minutes) => [...new Set(minutes)].sort((a, b) => b - a)),
 };
-
-const endsAfterStart = (value: { startsAt?: string; endsAt?: string }) =>
-  !value.startsAt || !value.endsAt || Date.parse(value.endsAt) >= Date.parse(value.startsAt);
-const END_ORDER = { path: ['endsAt'], message: 'The end must be after the start' };
 
 export const createEventSchema = z
   .object({
@@ -71,8 +67,8 @@ export const conflictQuerySchema = z
       .transform((value) => (value ? value.split(',').filter(Boolean) : []))
       .pipe(z.array(uuidSchema).max(50)),
     date: isoDate.optional(),
-    startsAt: instant.optional(),
-    endsAt: instant.optional(),
+    startsAt: instantSchema.optional(),
+    endsAt: instantSchema.optional(),
     allDay: z
       .enum(['true', 'false'])
       .optional()

@@ -17,6 +17,7 @@ import type {
   TouchSize,
   Workflow,
 } from './enums';
+import type { Difficulty, EventType, Rsvp } from './events';
 import type { PlanTier, ProjectModule } from './modules';
 import type { PlaceCategory } from './places';
 import type { Motivation } from './schemas/planner';
@@ -378,6 +379,42 @@ export interface ShoppingItem {
   checkedBy: UserRef | null;
   addedBy: string | null;
   position: string;
+  claim: ItemClaim | null;
+}
+
+export interface ItemClaim {
+  guestId: string;
+  userId: string | null;
+  name: string;
+  avatarUrl: string | null;
+  brings: string;
+  recipeUrl: string | null;
+}
+
+export interface EventGuest {
+  id: string;
+  userId: string | null;
+  name: string;
+  avatarUrl: string | null;
+  rsvp: Rsvp;
+  extra: number;
+  diet: string;
+  needsRide: boolean;
+}
+
+export interface EventDetail {
+  type: EventType;
+  startsAt: string;
+  endsAt: string;
+  allDay: boolean;
+  location: string;
+  meetingPoint: string;
+  link: string | null;
+  distanceKm: number | null;
+  climbM: number | null;
+  difficulty: Difficulty | null;
+  headcount: number;
+  guests: EventGuest[];
 }
 
 export interface Place {
@@ -453,6 +490,7 @@ export interface PlanStatus {
   expiresAt: string | null;
   projectsUsed: number;
   projectsLimit: number;
+  activeEvents: number;
 }
 
 export interface PackBalance {

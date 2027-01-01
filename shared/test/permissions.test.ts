@@ -3,6 +3,7 @@ import {
   ALL_PERMISSIONS,
   can,
   DEFAULT_ROLE_PERMISSIONS,
+  EVENT_ROLE_PERMISSIONS,
   isSubsetOf,
   maskOf,
   missingTaskPermissions,
@@ -32,6 +33,11 @@ describe('permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.viewer).toBe(0);
     expect(can(DEFAULT_ROLE_PERMISSIONS.member, 'task.create')).toBe(true);
     expect(can(DEFAULT_ROLE_PERMISSIONS.member, 'project.manage_roles')).toBe(false);
+  });
+
+  it('lets event guests only comment and finish their own tasks', () => {
+    expect(EVENT_ROLE_PERMISSIONS.member).toBe(maskOf('comment.create', 'task.transition_own'));
+    expect(can(EVENT_ROLE_PERMISSIONS.admin, 'guests.manage')).toBe(true);
   });
 
   it('detects escalation via subset checks', () => {

@@ -1,4 +1,5 @@
 import { Router, type Request } from 'express';
+import { claimSchema } from '@msr/shared/schemas/event';
 import {
   createItemSchema,
   createListSchema,
@@ -7,7 +8,8 @@ import {
 } from '@msr/shared/schemas/shopping';
 import { notFound } from '../../lib/httpError';
 import { assertValidPosition } from '../../lib/position';
-import { assertCanWrite, projectOf } from '../projects/access';
+import { claimItem, releaseItem } from '../events/claims';
+import { assertCanWrite, assertEvent, assertWritable, projectOf } from '../projects/access';
 import { streamChanges } from './live';
 import {
   addItems,
@@ -30,6 +32,13 @@ const editableList = async (req: Request) => {
   const listId = String(req.params.listId);
   if (!(await listExists(project.id, listId))) throw notFound(LIST_NOT_FOUND);
   return { project, listId };
+};
+
+const claimableItem = (req: Request) => {
+  const project = projectOf(req);
+  assertEvent(project);
+  assertWritable(project);
+  return { project, listId: String(req.params.listId), itemId: String(req.params.itemId) };
 };
 
 export const createShoppingRouter = () => {
@@ -84,6 +93,18 @@ export const createShoppingRouter = () => {
   router.delete('/:listId/items/:itemId', async (req, res) => {
     const { project, listId } = await editableList(req);
     if (!(await deleteItem(project.id, listId, String(req.params.itemId)))) throw notFound('Item not found');
+    res.json({ list: await getList(project.id, listId) });
+  });
+
+  router.put('/:listId/items/:itemId/claim', async (req, res) => {
+    const { project, listId, itemId } = claimableItem(req);
+    await claimItem(project, listId, itemId, req.user!.id, claimSchema.parse(req.body));
+    res.json({ list: await getList(project.id, listId) });
+  });
+
+  router.delete('/:listId/items/:itemId/claim', async (req, res) => {
+    const { project, listId, itemId } = claimableItem(req);
+    await releaseItem(project, listId, itemId, req.user!.id);
     res.json({ list: await getList(project.id, listId) });
   });
 

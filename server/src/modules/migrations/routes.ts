@@ -4,6 +4,7 @@ import { createProjectSchema, projectKeySchema, uuidSchema } from '@msr/shared/s
 import { conflict, notFound } from '../../lib/httpError';
 import type { RateLimits } from '../../middleware/rateLimits';
 import { assertCanWrite, findProjectContext } from '../projects/access';
+import { timezoneOf } from '../projects/routes';
 import { createProject, keyAvailability } from '../projects/service';
 import { asana } from './adapters/asana';
 import { clickup } from './adapters/clickup';
@@ -79,7 +80,7 @@ export const createMigrationsRouter = (limits: RateLimits) => {
     else {
       if (!(await keyAvailability(input.target.project.key)).available)
         throw conflict(`The key ${input.target.project.key} is already taken`);
-      await createProject(input.target.project, req.user!.id);
+      await createProject(input.target.project, req.user!.id, timezoneOf(req));
       key = input.target.project.key;
     }
     const project = await findProjectContext(key, req.user!.id);

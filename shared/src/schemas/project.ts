@@ -5,6 +5,8 @@ import { PROJECT_KEY_REGEX } from '../identifiers';
 import { PROJECT_MODULES } from '../modules';
 import { ALL_PERMISSIONS } from '../permissions';
 import { emailSchema } from './auth';
+import { eventInputSchema } from './event';
+import { httpUrlSchema } from './fields';
 
 export const projectKeySchema = z
   .string()
@@ -31,13 +33,6 @@ export const emblemSchema = z
     message: 'Pick one color for each part',
   });
 export const positionSchema = z.string().min(1).max(64);
-export const httpUrlSchema = z
-  .union([
-    z.literal(''),
-    z.url({ protocol: /^https?$/, error: 'Enter a full link starting with http:// or https://' }).max(2048),
-  ])
-  .nullable()
-  .transform((value) => value || null);
 
 const projectFields = {
   name: z.string().trim().min(1, 'Name is required').max(80),
@@ -49,12 +44,18 @@ const projectFields = {
   repoUrl: httpUrlSchema.optional(),
 };
 
-export const createProjectSchema = z.object({
-  ...projectFields,
-  key: projectKeySchema,
-  module: z.enum(PROJECT_MODULES).default('software'),
-  description: projectFields.description.default(''),
-});
+export const createProjectSchema = z
+  .object({
+    ...projectFields,
+    key: projectKeySchema,
+    module: z.enum(PROJECT_MODULES).default('software'),
+    description: projectFields.description.default(''),
+    event: eventInputSchema.optional(),
+  })
+  .refine((value) => (value.module === 'event') === !!value.event, {
+    path: ['event'],
+    message: 'An event needs a type and a date, and only events have them',
+  });
 export const AI_INSTRUCTIONS_MAX = 4000;
 const instructionText = z
   .string()

@@ -1,4 +1,5 @@
 import type { CreateEventInput } from '@msr/shared/schemas/calendar';
+import { transaction } from '../../db/pool';
 import { badRequest } from '../../lib/httpError';
 import { assertCanWrite, findProjectContext, type ProjectContext } from '../projects/access';
 import { queueNotification } from '../bots/service';
@@ -44,13 +45,18 @@ export const createEvent = async (userId: string, input: CreateEventInput) => {
       ...(await provider.createEvent(credentials, calendar.id, fields)),
     };
   }
-  const id = await insertEvent({
-    ...fields,
-    ownerId: project ? null : userId,
-    projectId: project?.id ?? null,
-    createdBy: userId,
-    external,
-  });
+  const id = await transaction((db) =>
+    insertEvent(
+      {
+        ...fields,
+        ownerId: project ? null : userId,
+        projectId: project?.id ?? null,
+        createdBy: userId,
+        external,
+      },
+      db,
+    ),
+  );
   if (project)
     await queueNotification(
       project.id,

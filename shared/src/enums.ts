@@ -11,7 +11,7 @@ export const NAV_LAYOUTS = ['sidebar', 'rail'] as const;
 export const HANDS = ['right', 'left'] as const;
 export const TOUCH_SIZES = ['standard', 'large'] as const;
 export const AI_PROVIDERS = ['anthropic', 'openai', 'google', 'xai'] as const;
-export const PROJECT_KINDS = ['software', 'household'] as const;
+export const PROJECT_KINDS = ['software', 'household', 'event'] as const;
 export const RECURRENCE_FREQUENCIES = ['daily', 'weekly', 'monthly'] as const;
 export const CONNECTOR_SCOPES = ['read', 'write'] as const;
 

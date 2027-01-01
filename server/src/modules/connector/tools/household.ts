@@ -8,7 +8,7 @@ import { addItems, checkItems, getList, listLists } from '../../shopping/service
 import { projectUrl } from '../format';
 import { READ, run, WRITE, type ToolContext } from '../tool';
 
-const projectKey = z.string().trim().min(2).max(6).describe('Household project key');
+const projectKey = z.string().trim().min(2).max(6).describe('Household or event project key');
 const listName = z.string().trim().max(60).optional().describe('List name; defaults to the first list');
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -20,6 +20,11 @@ const compactList = (list: ShoppingList) => ({
     ...(item.quantity && { quantity: item.quantity }),
     ...(item.url && { url: item.url }),
     checked: item.isChecked,
+    ...(item.claim && {
+      broughtBy: item.claim.name,
+      ...(item.claim.brings && { brings: item.claim.brings }),
+      ...(item.claim.recipeUrl && { recipe: item.claim.recipeUrl }),
+    }),
   })),
 });
 
@@ -41,7 +46,8 @@ export const registerHouseholdTools = (server: McpServer, context: ToolContext) 
     'list_shopping_lists',
     {
       title: 'Shopping lists',
-      description: 'Shows the shopping lists of a household project and what is on them.',
+      description:
+        'Shows the shopping lists of a household, or the lists of an event with who brings each item.',
       inputSchema: { projectKey },
       annotations: READ,
     },
@@ -61,7 +67,7 @@ export const registerHouseholdTools = (server: McpServer, context: ToolContext) 
     'add_shopping_items',
     {
       title: 'Add to a shopping list',
-      description: 'Adds items to a household shopping list.',
+      description: 'Adds items to a list of a household or an event.',
       inputSchema: {
         projectKey,
         list: listName,

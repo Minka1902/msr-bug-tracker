@@ -21,6 +21,14 @@ interface ListRow {
     checked_by_avatar: string | null;
     added_by: string | null;
     position: string;
+    claim: {
+      guest_id: string;
+      user_id: string | null;
+      name: string;
+      avatar_key: string | null;
+      brings: string;
+      recipe_url: string | null;
+    } | null;
   }[];
 }
 
@@ -28,9 +36,17 @@ const LIST_LISTS = `
   SELECT l.id, l.name, l.position,
          coalesce((SELECT json_agg(json_build_object('id', i.id, 'name', i.name, 'quantity', i.quantity, 'url', i.url, 'is_checked', i.is_checked,
                                                      'checked_by', i.checked_by, 'checked_by_name', u.name,
-                                                     'checked_by_avatar', u.avatar_key, 'added_by', i.added_by, 'position', i.position)
+                                                     'checked_by_avatar', u.avatar_key, 'added_by', i.added_by, 'position', i.position,
+                                                     'claim', CASE WHEN c.item_id IS NOT NULL THEN
+                                                       json_build_object('guest_id', g.id, 'user_id', g.user_id, 'name', coalesce(gu.name, g.name),
+                                                                         'avatar_key', gu.avatar_key, 'brings', c.brings, 'recipe_url', c.recipe_url) END)
                              ORDER BY i.is_checked, i.position)
-                   FROM shopping_items i LEFT JOIN users u ON u.id = i.checked_by WHERE i.list_id = l.id), '[]') AS items
+                   FROM shopping_items i
+                   LEFT JOIN users u ON u.id = i.checked_by
+                   LEFT JOIN item_claims c ON c.item_id = i.id
+                   LEFT JOIN event_guests g ON g.id = c.guest_id
+                   LEFT JOIN users gu ON gu.id = g.user_id
+                   WHERE i.list_id = l.id), '[]') AS items
   FROM shopping_lists l
   WHERE l.project_id = $1 AND ($2::uuid IS NULL OR l.id = $2)
   ORDER BY l.position, l.created_at`;
@@ -105,6 +121,14 @@ const toList = (row: ListRow): ShoppingList => ({
       : null,
     addedBy: item.added_by,
     position: item.position,
+    claim: item.claim && {
+      guestId: item.claim.guest_id,
+      userId: item.claim.user_id,
+      name: item.claim.name,
+      avatarUrl: item.claim.user_id && avatarUrl(item.claim.user_id, item.claim.avatar_key),
+      brings: item.claim.brings,
+      recipeUrl: item.claim.recipe_url,
+    },
   })),
 });
 

@@ -657,7 +657,7 @@ export const updateTask = (
     )
       throw decisionRequired([formatIdentifier(project.key, current.number)]);
 
-    if ('due_date' in sets && current.carried_from) sets.carried_from = null;
+    if ('due_date' in sets) Object.assign(sets, { carried_from: null, event_offset: null });
     const columns = Object.keys(sets);
     if (columns.length) {
       const assignments = columns.map((column, index) => `${column} = $${index + 2}`);
@@ -761,7 +761,7 @@ export const duplicateTask = (project: ProjectContext, taskId: string, actorId: 
   });
 
 const MOVE_ROWS = `
-  UPDATE tasks t SET project_id = $2, number = x.number, type = x.type, status_id = x.status_id, position = x.position,
+  UPDATE tasks t SET event_offset = NULL, project_id = $2, number = x.number, type = x.type, status_id = x.status_id, position = x.position,
          assignee_id = x.assignee_id, parent_id = x.parent_id, updated_at = now(),
          completed_at = CASE WHEN s.category = 'done' THEN COALESCE(t.completed_at, now()) END,
          card_type_id = (SELECT tt.id FROM project_card_types st
@@ -1052,13 +1052,11 @@ export const bulkUpdateTasks = (project: ProjectContext, ids: string[], patch: B
         scheduled.forEach((row) => log(row.id, 'escalation', describeEscalation(scheduleOf(row)), null));
       }
       await scalar('due_date', 'dueDate', patch.dueDate, (row) => row.due_date, patch.dueDate);
-      const carried = rows.filter((row) => row.carried_from);
-      if (carried.length)
-        await query(
-          'UPDATE tasks SET carried_from = NULL WHERE id = ANY($1::uuid[])',
-          [carried.map((row) => row.id)],
-          db,
-        );
+      await query(
+        'UPDATE tasks SET carried_from = NULL, event_offset = NULL WHERE id = ANY($1::uuid[])',
+        [rows.map((row) => row.id)],
+        db,
+      );
     }
     if (patch.assigneeId !== undefined) {
       await assertMembers(db, project.id, [patch.assigneeId]);

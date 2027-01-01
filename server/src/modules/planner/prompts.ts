@@ -16,6 +16,8 @@ export const MODULE_PROMPTS: Record<ProjectModule, string> = {
     "This is skill development. Build a practice plan from the person's current level to their goal: theory, deliberate practice, small projects and regular reviews, spaced over time.",
   startup:
     'This is a startup idea. Validate the problem with real people before building anything, then plan the smallest product that proves it, the launch and the first customers. Include legal, money and pricing basics.',
+  event:
+    'This is an event for a group of people, like a shared meal, a gathering, a camping trip or a hike. Plan the place, the invites, the food, the gear, the rides and the day itself. Basic tasks, like sending the invites, are already in the project.',
 };
 
 const PACE_TEXT: Record<Pace, string> = {
