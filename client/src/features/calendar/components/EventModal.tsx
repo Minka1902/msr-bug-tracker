@@ -1,4 +1,4 @@
-import { addDays, addHours, format, parseISO, startOfHour } from 'date-fns';
+import { addHours, format, startOfHour } from 'date-fns';
 import { CircleAlert, Lock, Star, Trash2 } from 'lucide-react';
 import { DEFAULT_REMINDERS } from '@msr/shared/calendar';
 import { useState, type FormEvent } from 'react';
@@ -19,9 +19,11 @@ import { useCurrentUser } from '../../../hooks/useCurrentUser';
 import { errorMessage } from '../../../lib/api';
 import { useProject, useProjects } from '../../projects/api';
 import { useCalendarConnections, useCreateEvent, useDeleteEvent, useUpdateEvent } from '../api';
-import { fromLocalInputs, toLocalInputs } from '../calendarDates';
+import { fromLocalInputs } from '../calendarDates';
 import { defaultTarget, eventTargets } from '../eventTargets';
+import { rangeErrorOf, rangeFormOf, rangeOf, type RangeForm } from '../eventRange';
 import { useConflictGuard } from '../useConflictGuard';
+import { DateRangeFields } from './DateRangeFields';
 
 export interface EventDefaults {
   date?: string;
@@ -38,13 +40,8 @@ interface EventModalProps {
   appointment?: boolean;
 }
 
-interface EventForm {
+interface EventForm extends RangeForm {
   title: string;
-  allDay: boolean;
-  startDate: string;
-  startTime: string;
-  endDate: string;
-  endTime: string;
   location: string;
   description: string;
   important: boolean;
@@ -60,18 +57,10 @@ const MINUTE_MS = 60_000;
 const DAY_FORMAT = 'yyyy-MM-dd';
 
 const formFor = (event: CalendarItem | null | undefined, defaults: EventDefaults): EventForm => {
-  if (event) {
-    const start = toLocalInputs(event.startsAt, event.allDay);
-    const end = event.allDay
-      ? { date: format(addDays(parseISO(event.endsAt.slice(0, 10)), -1), DAY_FORMAT), time: '' }
-      : toLocalInputs(event.endsAt, false);
+  if (event)
     return {
+      ...rangeFormOf(event),
       title: event.title,
-      allDay: event.allDay,
-      startDate: start.date,
-      startTime: event.allDay ? '09:00' : start.time,
-      endDate: end.date < start.date ? start.date : end.date,
-      endTime: event.allDay ? '10:00' : end.time,
       location: event.location,
       description: event.description,
       important: event.important,
@@ -80,7 +69,6 @@ const formFor = (event: CalendarItem | null | undefined, defaults: EventDefaults
       duration: Math.max(1, Math.round((Date.parse(event.endsAt) - Date.parse(event.startsAt)) / MINUTE_MS)),
       reminders: event.reminders,
     };
-  }
   const start = defaults.time
     ? new Date(`${defaults.date ?? format(new Date(), DAY_FORMAT)}T${defaults.time}`)
     : defaults.date
@@ -104,20 +92,9 @@ const formFor = (event: CalendarItem | null | undefined, defaults: EventDefaults
   };
 };
 
-const rangeOf = (form: EventForm, appointment = false) => {
-  if (appointment) {
-    const startsAt = fromLocalInputs(form.startDate, form.startTime);
-    return { startsAt, endsAt: new Date(Date.parse(startsAt) + form.duration * MINUTE_MS).toISOString() };
-  }
-  return form.allDay
-    ? {
-        startsAt: `${form.startDate}T00:00:00.000Z`,
-        endsAt: `${format(addDays(parseISO(form.endDate < form.startDate ? form.startDate : form.endDate), 1), DAY_FORMAT)}T00:00:00.000Z`,
-      }
-    : {
-        startsAt: fromLocalInputs(form.startDate, form.startTime),
-        endsAt: fromLocalInputs(form.endDate, form.endTime),
-      };
+const appointmentRange = (form: EventForm) => {
+  const startsAt = fromLocalInputs(form.startDate, form.startTime);
+  return { startsAt, endsAt: new Date(Date.parse(startsAt) + form.duration * MINUTE_MS).toISOString() };
 };
 
 export function EventModal({
@@ -130,22 +107,6 @@ export function EventModal({
 }: EventModalProps) {
   const set = <K extends keyof EventForm>(key: K, value: EventForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
-
-  const moveStart = (date: string, time: string) =>
-    setForm((current) => {
-      if (!date || (!current.allDay && !time)) return { ...current, startDate: date, startTime: time };
-      const previous = rangeOf(current);
-      const duration = Date.parse(previous.endsAt) - Date.parse(previous.startsAt);
-      const start = new Date(`${date}T${current.allDay ? '00:00' : time}`);
-      const end = new Date(start.getTime() + (current.allDay ? duration - 86_400_000 : duration));
-      return {
-        ...current,
-        startDate: date,
-        startTime: time,
-        endDate: format(end, DAY_FORMAT),
-        endTime: current.allDay ? current.endTime : format(end, 'HH:mm'),
-      };
-    });
 
   const close = () => {
     onOpenChange(false);
@@ -163,7 +124,7 @@ export function EventModal({
     submitEvent.preventDefault();
     setTouched(true);
     if (invalid) return;
-    const range = rangeOf(form, isAppointment);
+    const range = isAppointment ? appointmentRange(form) : rangeOf(form);
     const people = form.attendeeIds.length
       ? form.attendeeIds
       : chosen?.projectKey
@@ -232,15 +193,13 @@ export function EventModal({
   const projectKey = event ? event.project?.key : chosen?.projectKey;
   const project = useProject(projectKey ?? '');
   const readOnly = !!event && !event.editable;
-  const range = rangeOf(form, isAppointment);
-  const endError =
-    form.allDay || isAppointment
+  const rangeError = isAppointment
+    ? form.startDate && form.startTime
       ? undefined
-      : Date.parse(range.endsAt) <= Date.parse(range.startsAt)
-        ? 'The end must be after the start'
-        : undefined;
+      : 'Pick a date and a time'
+    : rangeErrorOf(form);
   const titleError = form.title.trim() ? undefined : 'Add a title';
-  const invalid = !!(titleError || endError || !form.startDate || !form.endDate);
+  const invalid = !!(titleError || rangeError);
   const error = create.error ?? update.error ?? remover.error;
   const busy = create.isPending || update.isPending || remover.isPending;
 
@@ -318,7 +277,7 @@ export function EventModal({
                 />
               </Field>
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
-                <Field label="When">
+                <Field label="When" error={touched ? rangeError : undefined}>
                   <div className="flex gap-2">
                     <Input
                       type="date"
@@ -348,57 +307,11 @@ export function EventModal({
               </Field>
             </>
           ) : (
-            <Switch
-              checked={form.allDay}
-              onCheckedChange={(checked) => set('allDay', checked)}
-              label="All day"
-              size="sm"
+            <DateRangeFields
+              value={form}
+              onChange={(range) => setForm((current) => ({ ...current, ...range }))}
+              error={touched ? rangeError : undefined}
             />
-          )}
-          {!isAppointment && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Starts">
-                <div className="flex gap-2">
-                  <Input
-                    type="date"
-                    aria-label="Start date"
-                    value={form.startDate}
-                    onChange={(change) => moveStart(change.target.value, form.startTime)}
-                  />
-                  {!form.allDay && (
-                    <Input
-                      type="time"
-                      aria-label="Start time"
-                      value={form.startTime}
-                      wrapperClassName="w-36 shrink-0"
-                      onChange={(change) => moveStart(form.startDate, change.target.value)}
-                    />
-                  )}
-                </div>
-              </Field>
-              <Field label="Ends" error={touched ? endError : undefined}>
-                <div className="flex gap-2">
-                  <Input
-                    type="date"
-                    aria-label="End date"
-                    value={form.endDate}
-                    min={form.startDate}
-                    invalid={touched && !!endError}
-                    onChange={(change) => set('endDate', change.target.value)}
-                  />
-                  {!form.allDay && (
-                    <Input
-                      type="time"
-                      aria-label="End time"
-                      value={form.endTime}
-                      wrapperClassName="w-36 shrink-0"
-                      invalid={touched && !!endError}
-                      onChange={(change) => set('endTime', change.target.value)}
-                    />
-                  )}
-                </div>
-              </Field>
-            </div>
           )}
           {!event && !lockTarget && (
             <Field label="Calendar">

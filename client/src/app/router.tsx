@@ -112,6 +112,16 @@ export const router = createBrowserRouter([
                 ),
               },
               {
+                path: 'event',
+                lazy: lazyRoute(() => import('../features/event/pages/EventPage').then((m) => m.EventPage)),
+              },
+              {
+                path: 'bring',
+                lazy: lazyRoute(() =>
+                  import('../features/event/pages/EventListsPage').then((m) => m.EventListsPage),
+                ),
+              },
+              {
                 path: 'shopping',
                 lazy: lazyRoute(() =>
                   import('../features/household/pages/ShoppingPage').then((m) => m.ShoppingPage),

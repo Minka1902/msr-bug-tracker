@@ -12,6 +12,7 @@ import type { PackInput } from '@msr/shared/schemas/shop';
 import type { PackBalance, ShopState } from '@msr/shared/types';
 import { query, queryOne, type Db } from '../../db/pool';
 import { conflict, paymentRequired } from '../../lib/httpError';
+import { EVENT_ENDS } from '../events/sql';
 
 interface PlanRow {
   tier: PaidTier | null;
@@ -36,6 +37,14 @@ const CURRENT_PLAN = `
 const OPEN_PACKS = `
   SELECT module, sum(projects - projects_used)::int AS projects_left FROM module_packs
   WHERE user_id = $1 AND projects_used < projects GROUP BY module ORDER BY module`;
+const ACTIVE_EVENTS = `
+  SELECT count(*)::int AS active, coalesce(bool_or(p.id = $2), false) AS counted
+  FROM project_creations pc
+  JOIN users u ON u.id = pc.user_id
+  JOIN projects p ON p.id = pc.project_id
+  JOIN project_events e ON e.project_id = p.id
+  JOIN calendar_events c ON c.id = e.calendar_event_id
+  WHERE pc.user_id = $1 AND pc.pack_id IS NULL AND p.archived_at IS NULL AND ${EVENT_ENDS} > now()`;
 const LOCK_USER = 'SELECT 1 FROM users WHERE id = $1 FOR UPDATE';
 const CLAIM_PACK = `
   UPDATE module_packs SET projects_used = projects_used + 1
@@ -57,9 +66,20 @@ export const currentPlan = async (userId: string, db?: Db) => {
   return { tier, startsAt: row.starts_at, expiresAt: row.expires_at, used: row.used };
 };
 
+const activeEvents = async (userId: string, projectId: string | null, db?: Db) =>
+  (await queryOne<{ active: number; counted: boolean }>(ACTIVE_EVENTS, [userId, projectId], db))!;
+
+const eventLimitReached = (tier: PlanTier) => {
+  const { label, activeEvents: limit } = PLAN_META[tier];
+  return paymentRequired(
+    `Your ${label} plan allows ${limit === 1 ? 'one active event' : `${limit} active events`} at a time. Archive the other one, wait until it ends, or upgrade for more`,
+  );
+};
+
 export const getShop = async (userId: string): Promise<ShopState> => {
-  const [plan, packs] = await Promise.all([
+  const [plan, { active }, packs] = await Promise.all([
     currentPlan(userId),
+    activeEvents(userId, null),
     query<{ module: ProjectModule; projects_left: number }>(OPEN_PACKS, [userId]),
   ]);
   return {
@@ -69,6 +89,7 @@ export const getShop = async (userId: string): Promise<ShopState> => {
       expiresAt: plan.expiresAt?.toISOString() ?? null,
       projectsUsed: plan.used,
       projectsLimit: PLAN_META[plan.tier].projectsPerYear,
+      activeEvents: active,
     },
     packs: packs.map((row): PackBalance => ({ module: row.module, projectsLeft: row.projects_left })),
   };
@@ -78,15 +99,29 @@ export const claimProjectSlot = async (userId: string, module: ProjectModule, db
   await query(LOCK_USER, [userId], db);
   const plan = await currentPlan(userId, db);
   const allowed = planAllows(plan.tier, module);
-  if (allowed && plan.used < PLAN_META[plan.tier].projectsPerYear) return null;
+  const hasRoom = plan.used < PLAN_META[plan.tier].projectsPerYear;
+  const eventLimit = module === 'event' ? PLAN_META[plan.tier].activeEvents : null;
+  const eventFits = eventLimit === null || (await activeEvents(userId, null, db)).active < eventLimit;
+  if (allowed && hasRoom && eventFits) return null;
   const pack = await queryOne<{ id: string }>(CLAIM_PACK, [userId, module], db);
   if (pack) return pack.id;
+  if (hasRoom && !eventFits) throw eventLimitReached(plan.tier);
   const name = MODULE_META[module].label;
   throw paymentRequired(
     allowed
       ? `Your ${PLAN_META[plan.tier].label} plan allows ${PLAN_META[plan.tier].projectsPerYear} new projects a year — buy a ${name} pack for more`
       : `Upgrade to ${PLAN_META[minimumPlan(module)].label} or buy ${name} projects to start one`,
   );
+};
+
+/** Call it after an event became active again. An event from a pack isn't counted, so it always passes. */
+export const assertEventFits = async (ownerId: string, projectId: string, db: Db) => {
+  await query(LOCK_USER, [ownerId], db);
+  const { tier } = await currentPlan(ownerId, db);
+  const limit = PLAN_META[tier].activeEvents;
+  if (limit === null) return;
+  const { active, counted } = await activeEvents(ownerId, projectId, db);
+  if (counted && active > limit) throw eventLimitReached(tier);
 };
 
 export const recordCreation = (userId: string, projectId: string, packId: string | null, db: Db) =>

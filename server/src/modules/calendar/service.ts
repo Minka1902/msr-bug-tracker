@@ -10,6 +10,7 @@ import type {
 } from '@msr/shared/types';
 import { query, queryOne, transaction, type Db } from '../../db/pool';
 import { visibleTo } from '../cardTypes/visibility';
+import { reschedule } from '../events/schedule';
 import { avatarUrl } from '../users/service';
 import type { ExternalEvent } from './types';
 
@@ -180,7 +181,10 @@ const UPDATE_EVENT = `
          reminders_sent = CASE WHEN starts_at IS DISTINCT FROM $5 OR reminders IS DISTINCT FROM $11 THEN '{}' ELSE reminders_sent END,
          updated_at = now()
   WHERE id = $1`;
-const DELETE_EVENT = 'DELETE FROM calendar_events WHERE id = $1';
+const DELETE_EVENT = `
+  DELETE FROM calendar_events c
+  WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM project_events e WHERE e.calendar_event_id = c.id)
+  RETURNING id`;
 const CLEAR_ATTENDEES = 'DELETE FROM calendar_event_attendees WHERE event_id = $1';
 const INSERT_ATTENDEES =
   'INSERT INTO calendar_event_attendees (event_id, user_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING';
@@ -429,35 +433,35 @@ export const assertProjectAttendees = async (projectId: string, attendeeIds: str
   return found.length === ids.length;
 };
 
-export const insertEvent = (input: NewEvent) =>
-  transaction(async (db) => {
-    const created = await queryOne<{ id: string }>(
-      INSERT_EVENT,
-      [
-        input.ownerId,
-        input.projectId,
-        input.createdBy,
-        input.title.slice(0, TITLE_MAX),
-        input.description,
-        input.location,
-        input.startsAt,
-        input.endsAt,
-        input.allDay,
-        input.important,
-        input.external?.connectionId ?? null,
-        input.external?.calendarId ?? null,
-        input.external?.externalId ?? null,
-        input.external?.etag ?? null,
-        input.appointment,
-        input.reminders,
-      ],
-      db,
-    );
-    if (input.attendeeIds.length) await query(INSERT_ATTENDEES, [created!.id, input.attendeeIds], db);
-    return created!.id;
-  });
+export const insertEvent = async (input: NewEvent, db: Db) => {
+  const created = await queryOne<{ id: string }>(
+    INSERT_EVENT,
+    [
+      input.ownerId,
+      input.projectId,
+      input.createdBy,
+      input.title.slice(0, TITLE_MAX),
+      input.description,
+      input.location,
+      input.startsAt,
+      input.endsAt,
+      input.allDay,
+      input.important,
+      input.external?.connectionId ?? null,
+      input.external?.calendarId ?? null,
+      input.external?.externalId ?? null,
+      input.external?.etag ?? null,
+      input.appointment,
+      input.reminders,
+    ],
+    db,
+  );
+  if (input.attendeeIds.length) await query(INSERT_ATTENDEES, [created!.id, input.attendeeIds], db);
+  return created!.id;
+};
 
-export const saveEvent = (
+export const saveEvent = async (
+  db: Db,
   event: EventRow,
   fields: Pick<
     NewEvent,
@@ -472,10 +476,11 @@ export const saveEvent = (
     | 'reminders'
   >,
   etag: string | null,
+  actorId: string,
   attendeeIds?: string[],
-) =>
-  transaction(async (db) => {
-    await query(
+) => {
+  const save = () =>
+    query(
       UPDATE_EVENT,
       [
         event.id,
@@ -492,13 +497,14 @@ export const saveEvent = (
       ],
       db,
     );
-    if (attendeeIds) {
-      await query(CLEAR_ATTENDEES, [event.id], db);
-      if (attendeeIds.length) await query(INSERT_ATTENDEES, [event.id, attendeeIds], db);
-    }
-  });
+  await (event.project_id ? reschedule(db, event.id, actorId, save) : save());
+  if (attendeeIds) {
+    await query(CLEAR_ATTENDEES, [event.id], db);
+    if (attendeeIds.length) await query(INSERT_ATTENDEES, [event.id, attendeeIds], db);
+  }
+};
 
-export const deleteEvent = (id: string) => query(DELETE_EVENT, [id]);
+export const deleteEvent = (id: string) => queryOne(DELETE_EVENT, [id]).then(Boolean);
 
 export const getCalendarItem = async (userId: string, eventId: string) => {
   const [row] = await query<ListedEventRow>(LIST_EVENTS, [

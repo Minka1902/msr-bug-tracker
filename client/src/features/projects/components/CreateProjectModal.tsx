@@ -3,13 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { PROJECT_KEY_REGEX, suggestProjectKey } from '@msr/shared/identifiers';
-import {
-  MODULE_META,
-  PLAN_META,
-  PROJECT_MODULES,
-  minimumPlan,
-  type ProjectModule,
-} from '@msr/shared/modules';
+import { MODULE_META, PLAN_META, PROJECT_MODULES, type ProjectModule } from '@msr/shared/modules';
 import type { PlanDraft, PlanQuestion } from '@msr/shared/schemas/planner';
 import { createProjectSchema, type CreateProjectInput } from '@msr/shared/schemas/project';
 import type { ProjectDetail } from '@msr/shared/types';
@@ -29,13 +23,17 @@ import { Textarea } from '../../../components/ui/Textarea';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useZodForm } from '../../../hooks/useZodForm';
 import { errorMessage } from '../../../lib/api';
+import { todayIso } from '../../../lib/dates';
 import { useWorkers } from '../../agents/api';
+import { rangeErrorOf } from '../../calendar/eventRange';
+import { EventFields } from '../../event/components/EventFields';
+import { eventInputOf, newEventForm, type EventForm } from '../../event/eventForm';
 import { useAskQuestions, useCommitPlan, useDraftPlan, useHandoffPlan } from '../../planner/api';
 import { IdeaQuestions } from '../../planner/components/IdeaQuestions';
 import { PlanPreview, type PlanSelection } from '../../planner/components/PlanPreview';
 import { useAiKeys } from '../../settings/aiKeysApi';
 import { useRefreshShop, useShop } from '../../shop/api';
-import { moduleAccess, packLeft } from '../../shop/moduleAccess';
+import { lockedLabel, moduleAccess, packLeft } from '../../shop/moduleAccess';
 import { useCreateProject, useKeyAvailability } from '../api';
 import { useAppearanceField } from '../useAppearanceField';
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor';
@@ -55,6 +53,7 @@ const NAME_PLACEHOLDERS: Record<ProjectModule, string> = {
   household: 'The Smith family',
   skill: 'Learn Spanish',
   startup: 'Meal-planning app',
+  event: 'Weekend at the lake',
 };
 
 const DESCRIPTIONS: Record<Step, string> = {
@@ -67,8 +66,9 @@ const NO_WORKER = '__none__';
 const EMPTY_DRAFT: PlanDraft = { tasks: [], features: [], decisions: [] };
 const EMPTY_SELECTION: PlanSelection = { tasks: [], features: [], decisions: [] };
 
-const defaultsFor = (module: ProjectModule) => ({
+const defaultsFor = (module: ProjectModule, event = newEventForm()) => ({
   module,
+  event: module === 'event' ? eventInputOf(event) : undefined,
   name: '',
   key: '',
   description: '',
@@ -182,8 +182,14 @@ export function CreateProjectModal({
     navigate(`/p/${project.key}`);
   };
 
+  const changeEvent = (next: EventForm) => {
+    setEvent(next);
+    form.setValue('event', eventInputOf(next));
+  };
+
   const changeModule = (next: ProjectModule) => {
     form.setValue('module', next);
+    form.setValue('event', next === 'event' ? eventInputOf(event) : undefined);
     if (icon === MODULE_META[module].icon) form.setValue('icon', MODULE_META[next].icon);
   };
 
@@ -192,14 +198,15 @@ export function CreateProjectModal({
     const access = moduleAccess(shop.data, value);
     if (access === 'pack')
       return <Badge size="xs" tone="info" label={`${packLeft(shop.data, value)} left`} />;
-    if (access === 'locked')
-      return <Badge size="xs" icon={<Lock />} label={PLAN_META[minimumPlan(value)].label} />;
+    if (access === 'locked') return <Badge size="xs" icon={<Lock />} label={lockedLabel(shop.data, value)} />;
     return undefined;
   };
 
   const close = () => {
     onOpenChange(false);
-    form.reset(defaultsFor(initialModule));
+    const fresh = newEventForm();
+    setEvent(fresh);
+    form.reset(defaultsFor(initialModule, fresh));
     setKeyTouched(false);
     setStep('details');
     setNewIdea(null);
@@ -221,7 +228,8 @@ export function CreateProjectModal({
   const workers = useWorkers();
   const shop = useShop();
   const refreshShop = useRefreshShop();
-  const form = useZodForm(createProjectSchema, defaultsFor(initialModule));
+  const [event, setEvent] = useState(newEventForm);
+  const form = useZodForm(createProjectSchema, defaultsFor(initialModule, event));
   const [keyTouched, setKeyTouched] = useState(false);
   const [step, setStep] = useState<Step>('details');
   const [newIdeaChoice, setNewIdea] = useState<boolean | null>(null);
@@ -243,7 +251,7 @@ export function CreateProjectModal({
   const plannedWorker = workerId ?? connectedWorkers[0]?.id ?? NO_WORKER;
   const planWorker = connectedWorkers.find((worker) => worker.id === plannedWorker) ?? connectedWorkers[0];
   const canPlan = hasAiKey || !!planWorker;
-  const newIdea = canPlan && (newIdeaChoice ?? module === 'startup');
+  const newIdea = canPlan && module !== 'event' && (newIdeaChoice ?? module === 'startup');
   const keptCount = Object.values(selected).flat().filter(Boolean).length;
   const needsWorker = plan.tasks.some((task, index) => selected.tasks[index] && task.doer !== 'human');
   const planFailed = askQuestions.error ?? draftPlan.error;
@@ -430,10 +438,19 @@ export function CreateProjectModal({
               </p>
             )}
           </div>
+          {module === 'event' && (
+            <EventFields
+              pickType
+              value={event}
+              onChange={changeEvent}
+              minDate={todayIso()}
+              errors={{ range: rangeErrorOf(event) }}
+            />
+          )}
           <Field label="Name" htmlFor="project-name" required error={errors.name?.message}>
             <Input
               id="project-name"
-              autoFocus
+              autoFocus={initialModule !== 'event'}
               placeholder={NAME_PLACEHOLDERS[module]}
               {...form.register('name')}
             />
@@ -466,37 +483,39 @@ export function CreateProjectModal({
               {...form.register('description')}
             />
           </Field>
-          <div className="flex flex-col gap-1.5">
-            <Checkbox
-              checked={newIdea}
-              onCheckedChange={setNewIdea}
-              disabled={!canPlan}
-              label={
-                module === 'startup'
-                  ? 'Plan it for me: steps, features and decisions'
-                  : 'This is a new idea, plan it with AI'
-              }
-            />
-            <p className="pl-7 text-xs text-muted">
-              {hasAiKey ? (
-                'Your AI asks a few questions, then breaks the idea into small steps with deadlines, the features and the decisions to make.'
-              ) : planWorker ? (
-                `There's no AI key, so ${planWorker.name} plans it the next time it runs.`
-              ) : (
-                <>
-                  Add a Claude, ChatGPT, Gemini or Grok key in{' '}
-                  <Link
-                    to="/settings/ai"
-                    onClick={close}
-                    className="font-medium text-accent-text hover:underline"
-                  >
-                    Settings → AI
-                  </Link>{' '}
-                  or connect an AI worker to use this.
-                </>
-              )}
-            </p>
-          </div>
+          {module !== 'event' && (
+            <div className="flex flex-col gap-1.5">
+              <Checkbox
+                checked={newIdea}
+                onCheckedChange={setNewIdea}
+                disabled={!canPlan}
+                label={
+                  module === 'startup'
+                    ? 'Plan it for me: steps, features and decisions'
+                    : 'This is a new idea, plan it with AI'
+                }
+              />
+              <p className="pl-7 text-xs text-muted">
+                {hasAiKey ? (
+                  'Your AI asks a few questions, then breaks the idea into small steps with deadlines, the features and the decisions to make.'
+                ) : planWorker ? (
+                  `There's no AI key, so ${planWorker.name} plans it the next time it runs.`
+                ) : (
+                  <>
+                    Add a Claude, ChatGPT, Gemini or Grok key in{' '}
+                    <Link
+                      to="/settings/ai"
+                      onClick={close}
+                      className="font-medium text-accent-text hover:underline"
+                    >
+                      Settings → AI
+                    </Link>{' '}
+                    or connect an AI worker to use this.
+                  </>
+                )}
+              </p>
+            </div>
+          )}
           {MODULE_META[module].taskTypes.includes('bug') && (
             <ProjectLinkFields
               liveUrl={form.register('liveUrl')}

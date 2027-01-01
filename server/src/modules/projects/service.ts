@@ -7,23 +7,29 @@ import {
   type ProjectKind,
 } from '@msr/shared/enums';
 import { cardTypesAllowed, MODULE_META, type PaidTier, type ProjectModule } from '@msr/shared/modules';
+import { EVENT_META } from '@msr/shared/events';
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  EVENT_ROLE_LABELS,
+  EVENT_ROLE_PERMISSIONS,
+  EVENT_ROLES,
   HOUSEHOLD_ROLE_LABELS,
   HOUSEHOLD_ROLE_PERMISSIONS,
   SYSTEM_ROLE_LABELS,
   SYSTEM_ROLES,
+  type SystemRole,
 } from '@msr/shared/permissions';
 import type { Emblem } from '@msr/shared/emblem';
 import type { CreateProjectInput, UpdateProjectInput } from '@msr/shared/schemas/project';
 import type { CardType, ProjectDetail, ProjectSummary } from '@msr/shared/types';
 import { query, queryOne, transaction, type Db } from '../../db/pool';
 import { visibleTo } from '../cardTypes/visibility';
+import { createProjectEvent } from '../events/create';
 import { avatarUrl } from '../users/service';
 import { listLabels } from '../labels/service';
 import { listMembers } from '../members/service';
 import { listRoles } from '../roles/service';
-import { activeSubscription, claimProjectSlot, recordCreation } from '../shop/service';
+import { activeSubscription, assertEventFits, claimProjectSlot, recordCreation } from '../shop/service';
 import { listShownStatuses } from '../statuses/service';
 import { claimMainHousehold } from './mainHousehold';
 
@@ -114,11 +120,16 @@ const INSERT_MEMBER =
 const INSERT_STATUSES = `
   INSERT INTO project_statuses (project_id, workflow, name, color, category, position)
   SELECT $1, workflow::workflow, name, color, category::status_category, position
-  FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS s(workflow, name, color, category, position)`;
+  FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS s(workflow, name, color, category, position)
+  RETURNING id, workflow, category`;
 const INSERT_LABELS = `
   INSERT INTO labels (project_id, name, color) SELECT $1, name, color FROM unnest($2::text[], $3::text[]) AS l(name, color)`;
 const INSERT_LIST = 'INSERT INTO shopping_lists (project_id, name, position) VALUES ($1, $2, $3)';
 const UPDATE_PROJECT = `
+  WITH renamed AS (
+    UPDATE calendar_events c SET title = $2, updated_at = now() FROM project_events e
+    WHERE $2::text IS NOT NULL AND e.project_id = $1 AND c.id = e.calendar_event_id
+  )
   UPDATE projects SET name = COALESCE($2, name), description = COALESCE($3, description), color = COALESCE($4, color),
          icon = COALESCE($5, icon), live_url = CASE WHEN $6 THEN $7 ELSE live_url END,
          repo_url = CASE WHEN $8 THEN $9 ELSE repo_url END, emblem = CASE WHEN $10 THEN $11 ELSE emblem END,
@@ -134,22 +145,30 @@ const PROJECT_EXTRAS = `
                    FROM project_card_types c WHERE c.project_id = p.id), '[]') AS card_types
   FROM projects p WHERE p.id = $1`;
 const SET_ARCHIVED =
-  'UPDATE projects SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END, updated_at = now() WHERE id = $1';
+  'UPDATE projects SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END, updated_at = now() WHERE id = $1 RETURNING owner_id';
 const PROJECT_FILE_KEYS =
   'SELECT a.storage_key FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE t.project_id = $1 AND a.purged_at IS NULL';
 const DELETE_PROJECT = 'DELETE FROM projects WHERE id = $1';
 const SET_FAVORITE = 'UPDATE project_members SET is_favorite = $3 WHERE project_id = $1 AND user_id = $2';
 const TAKEN_KEYS = 'SELECT key::text FROM projects WHERE key = ANY($1::citext[])';
 
+const rolesOf = <K extends SystemRole>(
+  keys: readonly K[],
+  labels: Record<K, string>,
+  permissions: Record<K, number>,
+) => keys.map((key) => ({ key, name: labels[key], permissions: permissions[key] }));
+
 const KIND_SETUP = {
   software: {
-    roleLabels: SYSTEM_ROLE_LABELS,
-    rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+    roles: rolesOf(SYSTEM_ROLES, SYSTEM_ROLE_LABELS, DEFAULT_ROLE_PERMISSIONS),
     statuses: DEFAULT_STATUSES,
   },
   household: {
-    roleLabels: HOUSEHOLD_ROLE_LABELS,
-    rolePermissions: HOUSEHOLD_ROLE_PERMISSIONS,
+    roles: rolesOf(SYSTEM_ROLES, HOUSEHOLD_ROLE_LABELS, HOUSEHOLD_ROLE_PERMISSIONS),
+    statuses: HOUSEHOLD_STATUSES,
+  },
+  event: {
+    roles: rolesOf(EVENT_ROLES, EVENT_ROLE_LABELS, EVENT_ROLE_PERMISSIONS),
     statuses: HOUSEHOLD_STATUSES,
   },
 };
@@ -232,9 +251,10 @@ export const getProjectDetail = async (
   };
 };
 
-export const createProject = (input: CreateProjectInput, ownerId: string) =>
+export const createProject = (input: CreateProjectInput, ownerId: string, timezone: string) =>
   transaction(async (db) => {
-    const { kind, labels } = MODULE_META[input.module];
+    const { kind } = MODULE_META[input.module];
+    const labels = input.event ? EVENT_META[input.event.type].labels : MODULE_META[input.module].labels;
     const setup = KIND_SETUP[kind];
     const packId = await claimProjectSlot(ownerId, input.module, db);
     const project = await queryOne<{ id: string }>(
@@ -259,10 +279,10 @@ export const createProject = (input: CreateProjectInput, ownerId: string) =>
       INSERT_ROLES,
       [
         project!.id,
-        SYSTEM_ROLES.map((role) => setup.roleLabels[role]),
-        [...SYSTEM_ROLES],
-        SYSTEM_ROLES.map((role) => setup.rolePermissions[role]),
-        SYSTEM_ROLES.map((_, index) => index),
+        setup.roles.map((role) => role.name),
+        setup.roles.map((role) => role.key),
+        setup.roles.map((role) => role.permissions),
+        setup.roles.map((_, index) => index),
       ],
       db,
     );
@@ -280,7 +300,7 @@ export const createProject = (input: CreateProjectInput, ownerId: string) =>
         position: positions[index]!,
       }));
     });
-    await query(
+    const created = await query<{ id: string; workflow: string; category: string }>(
       INSERT_STATUSES,
       [
         project!.id,
@@ -299,6 +319,18 @@ export const createProject = (input: CreateProjectInput, ownerId: string) =>
         db,
       );
     if (kind === 'household') await query(INSERT_LIST, [project!.id, 'Groceries', FIRST_POSITION], db);
+    if (input.event)
+      await createProjectEvent(
+        db,
+        {
+          projectId: project!.id,
+          hostId: ownerId,
+          name: input.name,
+          timezone,
+          statusId: created.find((status) => status.workflow === 'task' && status.category === 'todo')!.id,
+        },
+        input.event,
+      );
     return project!.id;
   });
 
@@ -320,7 +352,10 @@ export const updateProject = (projectId: string, input: UpdateProjectInput) =>
   ]);
 
 export const setArchived = (projectId: string, archived: boolean) =>
-  query(SET_ARCHIVED, [projectId, archived]);
+  transaction(async (db) => {
+    const project = await queryOne<{ owner_id: string }>(SET_ARCHIVED, [projectId, archived], db);
+    if (!archived) await assertEventFits(project!.owner_id, projectId, db);
+  });
 
 export const deleteProject = (projectId: string) =>
   transaction(async (db) => {

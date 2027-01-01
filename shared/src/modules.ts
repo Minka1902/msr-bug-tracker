@@ -7,8 +7,8 @@ import {
   type Workflow,
 } from './enums';
 
-export const PROJECT_MODULES = ['software', 'personal', 'household', 'skill', 'startup'] as const;
-export const COMING_SOON_MODULES = ['event', 'renovation', 'job_search', 'trip', 'fitness'] as const;
+export const PROJECT_MODULES = ['software', 'personal', 'household', 'skill', 'startup', 'event'] as const;
+export const COMING_SOON_MODULES = ['renovation', 'job_search', 'trip', 'fitness'] as const;
 export const PLAN_TIERS = ['free', 'personal', 'pro'] as const;
 export const PAID_TIERS = ['personal', 'pro'] as const;
 export const PACK_PRESETS = [10, 25] as const;
@@ -39,6 +39,7 @@ export interface PlanMeta {
   modules: readonly CatalogModule[];
   bot: BotAccess;
   projectsPerYear: number;
+  activeEvents: number | null;
   priceCents: number;
 }
 
@@ -116,13 +117,17 @@ export const MODULE_META: Record<CatalogModule, ModuleMeta> = {
   },
   event: {
     label: 'Event',
-    description: 'Weddings, birthdays and parties',
+    description: 'A shared meal, a gathering, glamping, camping or a hike',
     icon: 'sparkles',
-    kind: 'software',
+    kind: 'event',
     taskTypes: STEP_TYPES,
     labels: [],
-    features: ['Guests, venue and vendors', 'Budget and timeline'],
-    available: false,
+    features: [
+      'Everyone says if they are coming',
+      'Share out who brings what',
+      'Tasks that move with the event date',
+    ],
+    available: true,
   },
   renovation: {
     label: 'Home renovation',
@@ -180,10 +185,11 @@ export const BOT_META = {
 export const PLAN_META: Record<PlanTier, PlanMeta> = {
   free: {
     label: 'Free',
-    description: 'Software and personal projects',
-    modules: ['software', 'personal'],
+    description: 'Software and personal projects, and one event at a time',
+    modules: ['software', 'personal', 'event'],
     bot: 'none',
     projectsPerYear: 3,
+    activeEvents: 1,
     priceCents: 0,
   },
   personal: {
@@ -192,6 +198,7 @@ export const PLAN_META: Record<PlanTier, PlanMeta> = {
     modules: ['software', 'personal', 'household', 'skill', 'fitness', 'event', 'job_search'],
     bot: 'household',
     projectsPerYear: 150,
+    activeEvents: null,
     priceCents: 0,
   },
   pro: {
@@ -200,6 +207,7 @@ export const PLAN_META: Record<PlanTier, PlanMeta> = {
     modules: [...PROJECT_MODULES, ...COMING_SOON_MODULES],
     bot: 'all',
     projectsPerYear: 350,
+    activeEvents: null,
     priceCents: 0,
   },
 };

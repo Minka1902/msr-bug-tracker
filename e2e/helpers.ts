@@ -57,12 +57,13 @@ export const createProject = async (
   page: Page,
   name: string,
   key = uniqueKey(),
-  module: 'software' | 'personal' | 'household' | 'skill' | 'startup' = 'software',
+  module: 'software' | 'personal' | 'household' | 'skill' | 'startup' | 'event' = 'software',
+  event?: Record<string, unknown>,
 ) => {
-  if (module !== 'software' && module !== 'personal') await subscribe(page, 'pro');
+  if (!['software', 'personal', 'event'].includes(module)) await subscribe(page, 'pro');
   const { project } = await apiPost<{
     project: { id: string; key: string; roles: { id: string; systemKey: string | null }[] };
-  }>(page, '/projects', { name, key, module, description: '', color: '#4f56f0', icon: 'folder' });
+  }>(page, '/projects', { name, key, module, description: '', color: '#4f56f0', icon: 'folder', event });
   return project;
 };
 

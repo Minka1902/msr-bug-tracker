@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ProjectModule } from '@msr/shared/modules';
 import { CreateProjectModal } from '../components/CreateProjectModal';
 
 const PROJECT = { key: 'EYE', name: 'Eye tracker', module: 'startup', description: '' };
@@ -46,10 +47,10 @@ vi.mock('../../agents/api', () => ({
 }));
 vi.mock('../../shop/api', () => ({ useShop: () => ({ data: undefined }), useRefreshShop: () => vi.fn() }));
 
-const renderModal = () =>
+const renderModal = (initialModule: ProjectModule = 'startup') =>
   render(
     <MemoryRouter>
-      <CreateProjectModal open onOpenChange={vi.fn()} initialModule="startup" />
+      <CreateProjectModal open onOpenChange={vi.fn()} initialModule={initialModule} />
     </MemoryRouter>,
   );
 
@@ -85,5 +86,51 @@ describe('CreateProjectModal planning', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Let my AI worker plan it' }));
     await waitFor(() => expect(state.handoff).toHaveBeenCalled());
     expect(state.handoff.mock.calls[0]![0]).toMatchObject({ projectKey: 'EYE', agentId: 'worker-1' });
+  });
+});
+
+describe('CreateProjectModal events', () => {
+  beforeEach(() => {
+    state.create = vi.fn();
+  });
+
+  it('asks for a type and a date instead of an AI plan, and sends several days', async () => {
+    renderModal('event');
+    expect(screen.queryByRole('checkbox', { name: /plan it with AI/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Camping/ }));
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2099-05-06' } });
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2099-05-08' } });
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'The lake' } });
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Eye tracker' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    await waitFor(() => expect(state.create).toHaveBeenCalled());
+    expect(state.create.mock.calls[0]![0]).toMatchObject({
+      module: 'event',
+      event: {
+        type: 'camping',
+        startsAt: '2099-05-06T00:00:00.000Z',
+        endsAt: '2099-05-09T00:00:00.000Z',
+        allDay: true,
+        location: 'The lake',
+      },
+    });
+  });
+
+  it('does not create an event without a date', async () => {
+    renderModal('event');
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Eye tracker' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(await screen.findByText('Pick a date')).toBeInTheDocument();
+    expect(state.create).not.toHaveBeenCalled();
+  });
+
+  it('sends no event for other modules', async () => {
+    renderModal('event');
+    fireEvent.click(screen.getByRole('radio', { name: /Software/ }));
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Eye tracker' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    await waitFor(() => expect(state.create).toHaveBeenCalled());
+    expect(state.create.mock.calls[0]![0].event).toBeUndefined();
   });
 });

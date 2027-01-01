@@ -10,6 +10,7 @@ import { conflict } from '../../lib/httpError';
 import type { RateLimits } from '../../middleware/rateLimits';
 import { removeUnreferenced } from '../attachments/service';
 import { createCardTypesRouter } from '../cardTypes/routes';
+import { createProjectEventRouter } from '../events/routes';
 import { createLabelsRouter } from '../labels/routes';
 import { createProjectImportRouter } from '../importer/routes';
 import { createProjectInvitesRouter } from '../invites/routes';
@@ -59,7 +60,7 @@ export const createProjectsRouter = (limits: RateLimits) => {
     const input = createProjectSchema.parse(req.body);
     if (!(await keyAvailability(input.key)).available)
       throw conflict(`The key ${input.key} is already taken`);
-    const projectId = await createProject(input, req.user!.id);
+    const projectId = await createProject(input, req.user!.id, timezoneOf(req));
     res.status(201).json({ project: await getProjectDetail(projectId, req.user!.id, timezoneOf(req)) });
   });
 
@@ -115,6 +116,7 @@ export const createProjectsRouter = (limits: RateLimits) => {
   scoped.use('/roles', createRolesRouter());
   scoped.use('/members', createMembersRouter());
   scoped.use('/invites', createProjectInvitesRouter());
+  scoped.use('/event', createProjectEventRouter());
   scoped.use('/lists', createShoppingRouter());
   scoped.use('/places', createPlacesRouter());
   scoped.use('/weather', createWeatherRouter(limits));

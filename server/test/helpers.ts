@@ -71,6 +71,27 @@ export const createHousehold = async (agent: Agent, overrides: Record<string, un
   });
 };
 
+export const dayFromNow = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+export const eventInput = (overrides: Record<string, unknown> = {}, days: [number, number] = [90, 92]) => ({
+  type: 'camping',
+  startsAt: `${dayFromNow(days[0])}T00:00:00.000Z`,
+  endsAt: `${dayFromNow(days[1] + 1)}T00:00:00.000Z`,
+  allDay: true,
+  ...overrides,
+});
+
+export const createEvent = (agent: Agent, overrides: Record<string, unknown> = {}) =>
+  createProject(agent, {
+    name: 'Lake weekend',
+    key: 'LAKE',
+    icon: 'sparkles',
+    module: 'event',
+    event: eventInput(),
+    ...overrides,
+  });
+
 export const createProject = async (agent: Agent, overrides: Record<string, unknown> = {}) =>
   (await agent.post('/api/projects').send(projectInput(overrides)).expect(201)).body.project as {
     id: string;

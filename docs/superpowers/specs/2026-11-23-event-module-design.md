@@ -1,6 +1,6 @@
 # Event module: design
 
-Cards: BUGTRK-53 (build it), BUGTRK-55 (plan it). Status: proposal, waiting for the decisions in [Open decisions](#open-decisions).
+Cards: BUGTRK-53 (build it), BUGTRK-55 (plan it). Status: the MVP is built (2027-01-01). [Decisions](#decisions) and [What changed](#what-changed-while-building) override anything older in this document.
 
 ## Goal
 
@@ -84,16 +84,25 @@ ALTER TABLE shopping_items ADD COLUMN claimed_by uuid REFERENCES event_guests(id
 | **Phase 2** | Packing (shared and personal), Rides and car shuttle, Itinerary, polls from templates, AI plan for events.                                                                                                   |
 | **Phase 3** | Costs and split, RSVP and "I'll bring it" from the bot, weather for hikes and camping, a guest view that needs no sign-in at all.                                                                            |
 
-## Open decisions
+## Decisions
 
-These are discussion cards under BUGTRK-53, for Michael:
+| Card      | Decision                                                                                                                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BUGTRK-61 | One event per project                                                                                                                                                                           |
+| BUGTRK-62 | Guests without an account can't answer themselves. People are recorded by name only, as coming or not coming, by whoever has the "Manage event guests" permission (Host and Co-host by default) |
+| BUGTRK-63 | Free too, one active event at a time, alongside Personal and Pro. An event is active until it ends, or is archived or deleted                                                                   |
+| BUGTRK-64 | Host, Co-host and Guest. Guests answer, claim items, comment and finish tasks assigned to them, but can't change the plan                                                                       |
+| BUGTRK-65 | Cost split is Phase 3                                                                                                                                                                           |
+| BUGTRK-66 | Dish slots in MSR, recipes linked from Flavor AI. A guest who claims a slot can write the dish and paste the link                                                                               |
 
-1. **One event per project, or several?** One keeps the page simple; several suits "the family's events this year".
-2. **Guests without an account?** Answering by link only is much easier for guests, but it needs a token-only public page and spam limits.
-3. **Which plans include Event?** It's listed in Personal and Pro today. Keep that, or Pro only?
-4. **Its own roles (Host / Co-host / Guest), or the household roles?** New roles are clearer; reusing household roles is less work.
-5. **Cost split in the MVP, or Phase 3?** It's the most-wanted part of camping and glamping trips, but also the largest.
-6. **The shared meal: build it in MSR, or link to Flavor AI** (FA-3 / FA-18)? Linking avoids two recipe and menu systems.
+An event always has a date. It can span several days and can be changed.
+
+## What changed while building
+
+- The migration is `034_events.sql`. The event has its own `project_events` table instead of `projects.event_type`, and claims have `item_claims` instead of `shopping_items.claimed_by`.
+- `event_guests` has no token: there are no guest links, so Phase 3's guest view without sign-in is dropped too.
+- Glamping and hikes start with a _Who brings what_ list. Their packing lists come with personal packing in Phase 2.
+- Template tasks that would already be late are due today, and "Can't" frees what the guest was bringing.
 
 ## Testing
 

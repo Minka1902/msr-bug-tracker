@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   'project.archive': 1 << 17,
   'task.transition_own': 1 << 18,
   'lists.edit': 1 << 19,
+  'guests.manage': 1 << 20,
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -70,6 +71,16 @@ export const PERMISSION_GROUPS: {
         key: 'lists.edit',
         label: 'Edit lists and places',
         description: 'Add, check off and remove shopping list items, and edit household places',
+      },
+    ],
+  },
+  {
+    label: 'Events',
+    items: [
+      {
+        key: 'guests.manage',
+        label: 'Manage event guests',
+        description: 'Record people without an account, and choose who brings what',
       },
     ],
   },
@@ -130,6 +141,20 @@ export const HOUSEHOLD_ROLE_LABELS: Record<SystemRole, string> = {
   admin: 'Parent',
   member: 'Child',
   viewer: 'Guest',
+};
+
+export const EVENT_ROLES = ['owner', 'admin', 'member'] as const;
+
+export const EVENT_ROLE_PERMISSIONS: Record<(typeof EVENT_ROLES)[number], number> = {
+  owner: ALL_PERMISSIONS,
+  admin: ALL_PERMISSIONS,
+  member: maskOf('comment.create', 'task.transition_own'),
+};
+
+export const EVENT_ROLE_LABELS: Record<(typeof EVENT_ROLES)[number], string> = {
+  owner: 'Host',
+  admin: 'Co-host',
+  member: 'Guest',
 };
 
 export const SYSTEM_ROLE_LABELS: Record<SystemRole, string> = {

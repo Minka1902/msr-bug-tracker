@@ -3,7 +3,15 @@ import type { ShoppingList } from '@msr/shared/types';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pool } from '../src/db/pool';
 import { addItems, checkItems } from '../src/modules/shopping/service';
-import { agentFor, createHousehold, createProject, registerUser, resetDb, type Agent } from './helpers';
+import {
+  agentFor,
+  createEvent,
+  createHousehold,
+  createProject,
+  registerUser,
+  resetDb,
+  type Agent,
+} from './helpers';
 
 const open: { abort: () => void }[] = [];
 
@@ -95,5 +103,18 @@ it('listens again after losing the database connection, and catches up', async (
   );
   await vi.waitFor(() => expect(seen.count).toBe(2), 5000);
   await agent.post(`${path}/${list.id}/items`).send({ name: 'Milk' }).expect(201);
+  await vi.waitFor(() => expect(seen.count).toBe(3), 2000);
+});
+
+it('shows claims live', async () => {
+  const agent = agentFor();
+  await registerUser(agent);
+  await createEvent(agent);
+  const [list] = (await agent.get('/api/projects/LAKE/lists').expect(200)).body.lists as ShoppingList[];
+  const path = `/api/projects/LAKE/lists/${list!.id}/items/${list!.items[0]!.id}/claim`;
+  const seen = await watch(agent, 'LAKE');
+  await agent.put(path).send({ brings: 'Two tents' }).expect(200);
+  await vi.waitFor(() => expect(seen.count).toBe(2), 2000);
+  await agent.delete(path).expect(200);
   await vi.waitFor(() => expect(seen.count).toBe(3), 2000);
 });

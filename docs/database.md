@@ -48,6 +48,11 @@ erDiagram
   projects ||--o{ shopping_lists : has
   shopping_lists ||--o{ shopping_items : holds
   projects ||--o{ household_places : keeps
+  projects ||--o| project_events : "is about"
+  project_events ||--|| calendar_events : "calendar_event_id"
+  projects ||--o{ event_guests : invites
+  event_guests ||--o{ item_claims : brings
+  shopping_items ||--o| item_claims : "item_id"
   oauth_clients ||--o{ oauth_codes : issues
   oauth_clients ||--o{ oauth_grants : holds
   users ||--o{ oauth_grants : authorizes
@@ -110,13 +115,13 @@ erDiagram
 | `archived_at`                          | timestamptz, null                            | Archived projects are read-only: every mutation except restore and delete returns 409.                                                                                                  |
 | `is_demo`                              | bool                                         | Marks generated demo data.                                                                                                                                                              |
 | `live_url`, `repo_url`                 | text, null — migration 005                   | Links shown in the project header. CHECK: `^https?://`, at most 2048 chars.                                                                                                             |
-| `kind`                                 | `project_kind` — migration 010               | `software` (default) or `household`. It decides the seeded roles, statuses and labels, the task types offered, and the tabs shown.                                                      |
+| `kind`                                 | `project_kind` — migration 010               | `software` (default), `household` or `event` (migration 034). It decides the seeded roles, statuses and labels, the task types offered, and the tabs shown.                             |
 | `emblem`                               | jsonb, null — migration 012                  | The flag builder: `{shape, pattern, colors[], divider: {color, width 0–3}, iconColor, showIcon}`. `colors` has one entry per part of the pattern. `NULL` keeps the plain gradient icon. |
 | `ai_start`, `ai_finish`                | text, at most 4000 chars — migration 021     | The project's AI instructions. Every MCP tool answer about the project starts with `ai_start` and ends with `ai_finish`. Empty means none.                                              |
 
 ### `project_roles` — migration 002
 
-Each project has 4 system roles (`system_key` = owner/admin/member/viewer) plus any custom roles (`system_key` NULL). `permissions` is an int bitmask (`shared/src/permissions.ts`). Names are unique per project (case-insensitive index), and `UNIQUE (project_id, system_key)` allows one of each system role.
+Each project has 4 system roles (`system_key` = owner/admin/member/viewer; events have no viewer) plus any custom roles (`system_key` NULL). `permissions` is an int bitmask (`shared/src/permissions.ts`). Names are unique per project (case-insensitive index), and `UNIQUE (project_id, system_key)` allows one of each system role.
 
 | Bit | Permission              | Admin | Member | Viewer |
 | --- | ----------------------- | ----- | ------ | ------ |
@@ -140,12 +145,15 @@ Each project has 4 system roles (`system_key` = owner/admin/member/viewer) plus 
 | 17  | project.archive         | ✓     |        |        |
 | 18  | task.transition_own     | ✓     | ✓      |        |
 | 19  | lists.edit              | ✓     | ✓      |        |
+| 20  | guests.manage           | ✓     |        |        |
 
 The owner role holds every bit, can't be edited, and is the only role that can delete the project.
 
 Bits 18 and 19 came with migration 010, which added them to every existing role that already had `task.transition` or `task.create`, so no existing role lost an ability. `task.transition_own` lets a role change the status of tasks assigned to it, and nothing else.
 
 Households reuse the four system keys under family names: **Owner**, **Parent** (`admin`, every bit) and **Child** (`member`). Child holds `task.edit_own`, `task.transition_own`, `task.assign_self`, `comment.create`, `attachment.upload` and `lists.edit`. A child can finish and take their own chores, but can't create tasks or assign anyone else. **Guest** (`viewer`) can only look.
+
+Events have three roles: **Host** (`owner`), **Co-host** (`admin`, every bit) and **Guest** (`member`, with `comment.create` and `task.transition_own`). Answering and claiming need no permission. Bit 20 came with migration 034, which added it to every existing owner and admin role.
 
 ### `project_members` — migration 002
 
@@ -246,7 +254,17 @@ Task deadlines are not stored here. They are read from `tasks.due_date` and belo
 | `shopping_items`   | `list_id`, `name` (1–120), `quantity` (≤ 40), `is_checked`, `checked_by`, `checked_at`, `added_by`, `position`, `url` (≤ 2000, migration 030)                                                                                                                                                                         | Read sorted by `(is_checked, position)`. New items go to the top of the unchecked ones. `url` is an optional product link (http/https); a longer one loses its query string |
 | `household_places` | `project_id`, `name` (1–120, the only required field), `category` (medical, school, shops, food, services, government, family, friends, emergency, other), `contact_name`, `phone`, `phone_alt`, `email`, `website`, `address`, `city`, `postal_code`, `opening_hours`, `notes` (≤ 4000), `is_favorite`, `created_by` | Migration 028. Read sorted by `(is_favorite DESC, lower(name))`. Only household projects have places                                                                        |
 
-Triggers on `shopping_lists` and `shopping_items` (migration 032) send `NOTIFY shopping_changes` with the project id after every change, for the live lists.
+Triggers on `shopping_lists`, `shopping_items` (migration 032) and `item_claims` (migration 034) send `NOTIFY shopping_changes` with the project id after every change, for the live lists.
+
+### Events — migration 034
+
+| Table            | Main columns                                                                                                                            | Notes                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project_events` | `project_id` (PK), `calendar_event_id` (unique), `type`, `meeting_point`, `link`, `distance_km`, `climb_m`, `difficulty`                | One row per event project. The date, the place and the title are on the calendar event, which can't be deleted while the project exists                                                              |
+| `event_guests`   | `project_id`, `user_id` or `name` (exactly one), `rsvp` (`pending`, `going`, `maybe`, `declined`), `extra` (0–20), `diet`, `needs_ride` | `(project_id, user_id)` references `project_members` with cascade, so leaving removes the guest. A trigger on `project_members` adds the row. People recorded by name are only `going` or `declined` |
+| `item_claims`    | `item_id` (PK), `guest_id`, `brings`, `recipe_url`                                                                                      | At most one guest per item. Removing the guest or the item removes the claim                                                                                                                         |
+
+`tasks.event_offset` is the number of days between a template task and the event day. It is `NULL` for every other task.
 
 ### Household weather — migration 033
 

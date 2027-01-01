@@ -36,7 +36,14 @@ describe('free plan', () => {
   it('starts software and personal projects, three a year', async () => {
     const { agent } = await signUp();
     expect(await shop(agent)).toEqual({
-      plan: { tier: 'free', startsAt: null, expiresAt: null, projectsUsed: 0, projectsLimit: 3 },
+      plan: {
+        tier: 'free',
+        startsAt: null,
+        expiresAt: null,
+        projectsUsed: 0,
+        projectsLimit: 3,
+        activeEvents: 0,
+      },
       packs: [],
     });
     await create(agent, 'ONE').expect(201);

@@ -72,6 +72,11 @@ describe('module catalog', () => {
     expect(PROJECT_MODULES.filter(hasConclusions)).toEqual(['software', 'household', 'startup']);
   });
 
+  it('offers Event on every plan, one active at a time on Free', () => {
+    expect(minimumPlan('event')).toBe('free');
+    expect(PLAN_TIERS.map((tier) => PLAN_META[tier].activeEvents)).toEqual([1, null, null]);
+  });
+
   it('creates software projects unless a module is given', () => {
     const base = { name: 'A', key: 'AB', color: '#112233', icon: 'hexagon' };
     expect(createProjectSchema.parse(base).module).toBe('software');

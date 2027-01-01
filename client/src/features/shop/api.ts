@@ -4,7 +4,7 @@ import type { PackInput } from '@msr/shared/schemas/shop';
 import type { ShopState } from '@msr/shared/types';
 import { api } from '../../lib/api';
 
-const SHOP_KEY = ['shop'] as const;
+export const SHOP_KEY = ['shop'] as const;
 
 const useStoreShop = () => {
   const client = useQueryClient();

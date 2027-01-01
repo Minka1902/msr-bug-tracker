@@ -82,6 +82,10 @@ export const assertHousehold = (project: ProjectContext, message: string) => {
   if (MODULE_META[project.module].kind !== 'household') throw notFound(message);
 };
 
+export const assertEvent = (project: ProjectContext) => {
+  if (project.module !== 'event') throw notFound('This project is not an event');
+};
+
 export const assertOwner = (project: ProjectContext) => {
   if (!project.isOwner) throw forbidden('Only the project owner can do that');
 };

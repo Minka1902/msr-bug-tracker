@@ -9,7 +9,8 @@ import {
   updateEventSchema,
 } from '@msr/shared/schemas/calendar';
 import { config } from '../../config';
-import { badRequest, forbidden, HttpError, notFound } from '../../lib/httpError';
+import { transaction } from '../../db/pool';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../../lib/httpError';
 import { logger } from '../../lib/logger';
 import { openSecret, sealSecret } from '../../lib/secretBox';
 import { hashToken, randomToken } from '../../lib/tokens';
@@ -134,7 +135,7 @@ export const createCalendarRouter = (limits: RateLimits) => {
           .catch(resyncOnConflict(connection))
       ).etag;
     }
-    await saveEvent(event, fields, etag, input.attendeeIds);
+    await transaction((db) => saveEvent(db, event, fields, etag, userOf(req), input.attendeeIds));
     res.json({ event: await getCalendarItem(userOf(req), event.id) });
   });
 
@@ -146,7 +147,8 @@ export const createCalendarRouter = (limits: RateLimits) => {
         .deleteEvent(credentials, event.external_calendar_id!, event.external_id!, event.etag)
         .catch(resyncOnConflict(connection));
     }
-    await deleteEvent(event.id);
+    if (!(await deleteEvent(event.id)) && event.project_id)
+      throw conflict('This is what the project is about. Delete the project to remove it.');
     res.status(204).end();
   });
 
